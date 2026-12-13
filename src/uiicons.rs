@@ -27,6 +27,14 @@ pub fn source(name: &str) -> Option<&'static str> {
         "smart-display" => include_str!("../assets/icons/ui/smart-display.svg"),
         "smart-script" => include_str!("../assets/icons/ui/smart-script.svg"),
         "smart-symbol" => include_str!("../assets/icons/ui/smart-symbol.svg"),
+        // The YA! family's line icons for the window's top bar (Lucide, ISC: assets/icons/ui/LICENSE-lucide.txt).
+        "panel-left" => include_str!("../assets/icons/ui/panel-left.svg"),
+        "panel-right" => include_str!("../assets/icons/ui/panel-right.svg"),
+        "chevron-down" => include_str!("../assets/icons/ui/chevron-down.svg"),
+        "search" => include_str!("../assets/icons/ui/search.svg"),
+        "layout-grid" => include_str!("../assets/icons/ui/layout-grid.svg"),
+        "list" => include_str!("../assets/icons/ui/list.svg"),
+        "letter-text" => include_str!("../assets/icons/ui/letter-text.svg"),
         _ => return None,
     })
 }
@@ -84,6 +92,7 @@ mod tests {
         for name in [
             "asterisk", "star", "star-filled", "library", "folder", "set", "family", "clock", "export", "reveal", "trash", "add", "automation",
             "smart-mono", "smart-sans", "smart-serif", "smart-slab", "smart-blackletter", "smart-display", "smart-script", "smart-symbol",
+            "panel-left", "panel-right", "chevron-down", "search", "layout-grid", "list", "letter-text",
         ] {
             let px = super::rgba(name, [0, 0, 0], 16).unwrap_or_else(|| panic!("{name} didn't render"));
             assert!(px.chunks(4).filter(|p| p[3] > 0).count() > 8, "{name} is empty");

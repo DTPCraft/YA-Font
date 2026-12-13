@@ -17,18 +17,18 @@ use std::path::PathBuf;
 const LIME_ASTERISK: MIcon = MIcon::colored("asterisk", [0x32, 0xcd, 0x32]);
 const GRAY_ASTERISK: MIcon = MIcon::colored("asterisk", [0x9a, 0x9a, 0xa2]);
 
-/// What the font menu needs to know about a family or style.
-struct FontFacts {
-    family: usize,
-    fam_name: String,
-    label: String,
+/// What the font menu (and the menu bar's Font menu) needs to know about a family or style.
+pub(crate) struct FontFacts {
+    pub(crate) family: usize,
+    pub(crate) fam_name: String,
+    pub(crate) label: String,
     /// Every file of it.
-    all: Vec<PathBuf>,
+    pub(crate) all: Vec<PathBuf>,
     /// The ones YA! Font can switch (libraries and Google Fonts).
-    files: Vec<PathBuf>,
-    all_on: bool,
-    fav: bool,
-    delete_label: &'static str,
+    pub(crate) files: Vec<PathBuf>,
+    pub(crate) all_on: bool,
+    pub(crate) fav: bool,
+    pub(crate) delete_label: &'static str,
 }
 
 /// Something waiting for the person to confirm.
@@ -233,7 +233,7 @@ impl App {
     /// Activate Temporarily; Add to / Remove from Favorites, Add to Smart List ▸, Add to Library ▸;
     /// Export, Show Location; Delete from the library or folder it is in. Every item has its icon.
     /// What the font menu needs to know about a family or style.
-    fn font_facts(&self, row: Row) -> FontFacts {
+    pub(crate) fn font_facts(&self, row: Row) -> FontFacts {
         let lang = self.settings.lang;
         let t = move |k: K| i18n::tr(lang, k);
         let (family, faces): (usize, Vec<usize>) = match row {

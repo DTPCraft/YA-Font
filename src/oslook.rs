@@ -71,10 +71,11 @@ pub fn apply_spacing(style: &mut egui::Style) {
 /// Push buttons, pop-up menus and fields in the system's colours.
 pub fn apply_visuals(v: &mut egui::Visuals, dark: bool) {
     let m = metrics();
+    // The YA! family's buttons (YA! Design's and YA! Box's): the same fills and edges.
     let (fill, hover, press, border) = if dark {
-        (Color32::from_rgb(0x4b, 0x4b, 0x50), Color32::from_rgb(0x55, 0x55, 0x5a), Color32::from_rgb(0x62, 0x62, 0x68), Color32::from_rgb(0x5a, 0x5a, 0x60))
+        (Color32::from_rgb(0x38, 0x38, 0x3d), Color32::from_rgb(0x42, 0x42, 0x47), Color32::from_rgb(0x4a, 0x4a, 0x50), Color32::from_rgb(0x55, 0x55, 0x5b))
     } else {
-        (Color32::WHITE, Color32::from_rgb(0xf8, 0xf8, 0xf9), Color32::from_rgb(0xe4, 0xe4, 0xe7), Color32::from_rgb(0xc6, 0xc6, 0xcb))
+        (Color32::WHITE, Color32::from_rgb(0xf6, 0xf6, 0xf8), Color32::from_rgb(0xe8, 0xe8, 0xec), Color32::from_rgb(0xc4, 0xc4, 0xca))
     };
     for (w, f) in [(&mut v.widgets.inactive, fill), (&mut v.widgets.hovered, hover), (&mut v.widgets.active, press), (&mut v.widgets.open, press)] {
         w.weak_bg_fill = f;
@@ -710,114 +711,6 @@ pub fn paint_dropdown_arrow(ui: &Ui, rect: Rect) {
                 p.line_segment([c + Vec2::new(0.0, 2.0), c + Vec2::new(4.0, -2.0)], st);
             }
         }
-    }
-}
-
-/// The host system's own interface colours for its light or dark look.
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub struct SysColors {
-    /// Window and sidebar background.
-    pub window: Color32,
-    /// Lists, documents and panels (the content background).
-    pub content: Color32,
-    /// The sidebar.
-    pub sidebar: Color32,
-    /// Text.
-    pub label: Color32,
-    /// Secondary text.
-    pub secondary: Color32,
-    /// Lines between parts.
-    pub separator: Color32,
-}
-
-/// The system's colours for light (`dark` false) or dark: macOS reads its named colours from
-/// AppKit (windowBackgroundColor, controlBackgroundColor, labelColor, secondaryLabelColor,
-/// separatorColor) resolved in the Aqua or Dark Aqua appearance; Windows uses Windows 11's Fluent
-/// values and Linux GNOME's libadwaita values (the colours those systems' own apps use).
-pub fn system_colors(dark: bool) -> SysColors {
-    use std::sync::Mutex;
-    static CACHE: Mutex<[Option<SysColors>; 2]> = Mutex::new([None, None]);
-    if let Ok(c) = CACHE.lock() {
-        if let Some(v) = c[dark as usize] {
-            return v;
-        }
-    }
-    let v = read_system_colors(dark);
-    if let Ok(mut c) = CACHE.lock() {
-        c[dark as usize] = Some(v);
-    }
-    v
-}
-
-fn rgba_u8(r: u8, g: u8, b: u8, a: f32) -> Color32 {
-    Color32::from_rgba_unmultiplied(r, g, b, (a * 255.0).round() as u8)
-}
-
-#[cfg(target_os = "macos")]
-fn read_system_colors(dark: bool) -> SysColors {
-    use objc2::runtime::AnyObject;
-    use objc2::{class, msg_send};
-    use objc2_foundation::NSString;
-    let fallback = fallback_colors(dark);
-    let run = || unsafe {
-        let name = NSString::from_str(if dark { "NSAppearanceNameDarkAqua" } else { "NSAppearanceNameAqua" });
-        let appearance: *mut AnyObject = msg_send![class!(NSAppearance), appearanceNamed: &*name];
-        if appearance.is_null() {
-            return fallback;
-        }
-        let previous: *mut AnyObject = msg_send![class!(NSAppearance), currentAppearance];
-        let _: () = msg_send![class!(NSAppearance), setCurrentAppearance: appearance];
-        let space: *mut AnyObject = msg_send![class!(NSColorSpace), sRGBColorSpace];
-        let read = |c: *mut AnyObject, or: Color32| -> Color32 {
-            if c.is_null() {
-                return or;
-            }
-            let rgb: *mut AnyObject = msg_send![c, colorUsingColorSpace: space];
-            if rgb.is_null() {
-                return or;
-            }
-            let (r, g, b, a): (f64, f64, f64, f64) = (msg_send![rgb, redComponent], msg_send![rgb, greenComponent], msg_send![rgb, blueComponent], msg_send![rgb, alphaComponent]);
-            let u = |x: f64| (x.clamp(0.0, 1.0) * 255.0).round() as u8;
-            rgba_u8(u(r), u(g), u(b), a as f32)
-        };
-        let window = read(msg_send![class!(NSColor), windowBackgroundColor], fallback.window);
-        let content = read(msg_send![class!(NSColor), controlBackgroundColor], fallback.content);
-        let label = read(msg_send![class!(NSColor), labelColor], fallback.label);
-        let secondary = read(msg_send![class!(NSColor), secondaryLabelColor], fallback.secondary);
-        let separator = read(msg_send![class!(NSColor), separatorColor], fallback.separator);
-        let _: () = msg_send![class!(NSAppearance), setCurrentAppearance: previous];
-        let sidebar = if dark { Color32::from_rgb(0x24, 0x24, 0x26) } else { Color32::from_rgb(0xec, 0xec, 0xec) };
-        SysColors { window, content, sidebar, label, secondary, separator }
-    };
-    objc2::exception::catch(std::panic::AssertUnwindSafe(run)).unwrap_or(fallback)
-}
-
-#[cfg(not(target_os = "macos"))]
-fn read_system_colors(dark: bool) -> SysColors {
-    fallback_colors(dark)
-}
-
-/// The published colours of each system's own design (used where they can't be read).
-fn fallback_colors(dark: bool) -> SysColors {
-    if cfg!(target_os = "windows") {
-        // Windows 11 Fluent: Mica base, layer, text primary/secondary, divider.
-        if dark {
-            SysColors { window: Color32::from_rgb(0x20, 0x20, 0x20), content: Color32::from_rgb(0x2b, 0x2b, 0x2b), sidebar: Color32::from_rgb(0x20, 0x20, 0x20), label: Color32::WHITE, secondary: rgba_u8(255, 255, 255, 0.786), separator: rgba_u8(255, 255, 255, 0.084) }
-        } else {
-            SysColors { window: Color32::from_rgb(0xf3, 0xf3, 0xf3), content: Color32::WHITE, sidebar: Color32::from_rgb(0xf3, 0xf3, 0xf3), label: rgba_u8(0, 0, 0, 0.894), secondary: rgba_u8(0, 0, 0, 0.62), separator: rgba_u8(0, 0, 0, 0.08) }
-        }
-    } else if cfg!(target_os = "macos") {
-        // macOS Finder / Source List: light sidebar #ECECEC on #FFFFFF content; dark #242426 on #1E1E1E content.
-        if dark {
-            SysColors { window: Color32::from_rgb(0x24, 0x24, 0x26), content: Color32::from_rgb(0x1e, 0x1e, 0x1e), sidebar: Color32::from_rgb(0x24, 0x24, 0x26), label: rgba_u8(255, 255, 255, 0.85), secondary: rgba_u8(255, 255, 255, 0.55), separator: rgba_u8(255, 255, 255, 0.1) }
-        } else {
-            SysColors { window: Color32::from_rgb(0xec, 0xec, 0xec), content: Color32::WHITE, sidebar: Color32::from_rgb(0xec, 0xec, 0xec), label: rgba_u8(0, 0, 0, 0.85), secondary: rgba_u8(0, 0, 0, 0.5), separator: rgba_u8(0, 0, 0, 0.1) }
-        }
-    } else if dark {
-        // GNOME libadwaita: window, view and sidebar backgrounds, foreground, borders.
-        SysColors { window: Color32::from_rgb(0x22, 0x22, 0x26), content: Color32::from_rgb(0x1d, 0x1d, 0x20), sidebar: Color32::from_rgb(0x2e, 0x2e, 0x32), label: Color32::WHITE, secondary: rgba_u8(255, 255, 255, 0.55), separator: rgba_u8(255, 255, 255, 0.15) }
-    } else {
-        SysColors { window: Color32::from_rgb(0xfa, 0xfa, 0xfb), content: Color32::WHITE, sidebar: Color32::from_rgb(0xeb, 0xeb, 0xed), label: rgba_u8(0, 0, 6, 0.8), secondary: rgba_u8(0, 0, 6, 0.55), separator: rgba_u8(0, 0, 6, 0.15) }
     }
 }
 

@@ -111,26 +111,25 @@ impl App {
             (DetailTab::Features, t(K::TabFeatures)),
             (DetailTab::Info, t(K::TabInfo)),
         ];
+        // The pages in a capsule, the one showing raised (YA! Design's panel tabs).
         let w = ui.available_width();
-        let (bar, _) = ui.allocate_exact_size(Vec2::new(w, 30.0), Sense::hover());
-        ui.painter().rect_filled(bar, bar.height() * 0.5, pal.card);
-        let seg = w / tabs.len() as f32;
+        let (bar, _) = ui.allocate_exact_size(Vec2::new(w, 28.0), Sense::hover());
+        crate::family::capsule_track(ui.painter(), bar, &pal);
+        let seg = (w - 4.0) / tabs.len() as f32;
         for (i, (tab, label)) in tabs.iter().enumerate() {
-            let r = Rect::from_min_size(bar.min + Vec2::new(seg * i as f32, 0.0), Vec2::new(seg, 30.0)).shrink(3.0);
+            let r = Rect::from_min_size(bar.min + Vec2::new(2.0 + seg * i as f32, 2.0), Vec2::new(seg, 24.0));
             let resp = ui.interact(r, ui.scope_id().with(("tab", i)), Sense::click());
             let on = self.detail_tab == *tab;
-            // Pill-shaped: corner radius = height × 0.5, the system accent behind the chosen one
-            // with white text.
-            let pill = r.height() * 0.5;
             if on {
-                ui.painter().rect_filled(r, pill, pal.accent);
+                crate::family::capsule_knob(ui.painter(), r, &pal, false);
             } else if resp.hovered() {
-                ui.painter().rect_filled(r, pill, pal.hover);
+                crate::family::capsule_hover(ui.painter(), r, &pal);
             }
-            let galley = ui.painter().layout_no_wrap(label.to_string(), FontId::proportional(13.0), if on { Color32::WHITE } else { pal.ink });
+            let col = if on || resp.hovered() { pal.ink } else { pal.muted };
+            let galley = ui.painter().layout_no_wrap(label.to_string(), FontId::proportional(12.5), col);
             let scale = (r.width() - 6.0) / galley.size().x;
-            let font = if scale < 1.0 { 13.0 * scale.max(0.7) } else { 13.0 };
-            ui.painter().text(r.center(), Align2::CENTER_CENTER, *label, FontId::proportional(font), if on { Color32::WHITE } else { pal.ink });
+            let font = if scale < 1.0 { 12.5 * scale.max(0.7) } else { 12.5 };
+            ui.painter().text(r.center(), Align2::CENTER_CENTER, *label, FontId::proportional(font), col);
             if resp.clicked() {
                 self.detail_tab = *tab;
             }

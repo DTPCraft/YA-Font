@@ -12,10 +12,10 @@ use eframe::egui::{self, Align2, Color32, CornerRadius, FontId, Pos2, Rect, Resp
 
 use crate::settings::Pal;
 
-/// Corner radius of the floating card.
-pub const CARD_RADIUS: u8 = 14;
-/// Space between the card and the window's edges.
-pub const CARD_INSET: i8 = 8;
+/// Corner radius of the floating cards (the YA! family's: YA! Design's and YA! Box's are 12 too).
+pub const CARD_RADIUS: u8 = 12;
+/// Space between the cards and the window's edges, and between two cards (the family's gap).
+pub const CARD_INSET: i8 = 10;
 /// Room inside the card on either side of the rows.
 pub const CARD_PAD: f32 = 8.0;
 /// NSFontWeightBold: the weight of an outline view's group rows (Finder's section titles).
@@ -55,12 +55,13 @@ pub fn metrics() -> Metrics {
     Metrics { label, title, count: title, row_h, icon_box: (label * 1.5_f32).round() }
 }
 
-/// The card's fill: a shade apart from the content, as Finder's glass sidebar sits over it.
+/// The cards' fill, the YA! family's: a shade lighter than the window's bar in the dark look,
+/// white in the light one.
 pub fn card_fill(pal: &Pal) -> Color32 {
     if pal.dark {
         mix(pal.panel, Color32::WHITE, 0.055)
     } else {
-        mix(pal.panel, Color32::from_rgb(0x76, 0x76, 0x80), 0.10)
+        Color32::WHITE
     }
 }
 
@@ -94,10 +95,10 @@ pub fn title_ink(pal: &Pal) -> Color32 {
 /// Draws the floating card in `rect` with its soft shadow and hairline edge.
 pub fn paint_card(ui: &Ui, rect: Rect, pal: &Pal) {
     let p = ui.painter();
-    let shadow = Shadow { offset: [0, 2], blur: 14, spread: 0, color: Color32::from_black_alpha(if pal.dark { 90 } else { 28 }) };
+    let shadow = Shadow { offset: [0, 2], blur: 14, spread: 0, color: Color32::from_black_alpha(if pal.dark { 90 } else { 26 }) };
     p.add(shadow.as_shape(rect, CornerRadius::same(CARD_RADIUS)));
     p.rect_filled(rect, CornerRadius::same(CARD_RADIUS), card_fill(pal));
-    let edge = if pal.dark { Color32::from_white_alpha(22) } else { Color32::from_black_alpha(16) };
+    let edge = if pal.dark { Color32::from_white_alpha(22) } else { Color32::from_black_alpha(18) };
     p.rect_stroke(rect, CornerRadius::same(CARD_RADIUS), Stroke::new(1.0, edge), egui::StrokeKind::Inside);
 }
 

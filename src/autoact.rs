@@ -280,6 +280,11 @@ impl InstalledApp {
     pub fn def_name(&self) -> &'static str {
         self.def.name
     }
+
+    /// The app's id (bundle id on macOS), as the menu bar's "Use this font in …" brings it forward.
+    pub fn def_bundle(&self) -> &'static str {
+        self.def.bundle
+    }
 }
 
 /// Checks whether an application is in the user's supported list of graphics, design, office,

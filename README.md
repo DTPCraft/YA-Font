@@ -70,6 +70,31 @@ Datos de YA! Font: macOS `~/Library/Application Support/YA! Font`, Windows `%APP
 (o `YAFontData` junto a la copia portátil), Linux `~/.local/share/YA! Font`, Android la carpeta
 privada de la app.
 
+## Ventana, menús y atajos
+
+YA! Font tiene el aspecto de la familia YA! (YA! Design, YA! Box), al estilo de Pixelmator Pro y
+de las apps de Apple: una barra superior fina (en la barra de título en macOS) con el botón de los
+paneles, las tres vistas (Cuadrícula, Muestras, Lista) y la búsqueda, y tarjetas flotantes para la
+barra lateral, las fuentes y los detalles. Todas las órdenes y opciones están en la barra de menús
+(la del Mac arriba de la pantalla; en Windows y Linux, una barra dentro de la ventana): Archivo,
+Edición, Visualización, Ir, Fuente, Herramientas, Ventana y Ayuda. **Ayuda ▸ Atajos de teclado**
+las muestra todas con sus teclas; las principales:
+
+| Orden | Mac | Windows y Linux |
+| --- | --- | --- |
+| Ajustes | ⌘, | Ctrl+, |
+| Buscar fuentes | ⌘F | Ctrl+F |
+| Cuadrícula, Muestras, Lista | ⌘1, ⌘2, ⌘3 | Ctrl+1, Ctrl+2, Ctrl+3 |
+| Texto de muestra (Frase, Aa, ABC, abc, 123) | ⌥⌘1 … ⌥⌘5 | Ctrl+Alt+1 … Ctrl+Alt+5 |
+| Tamaño más grande, más pequeño, predeterminado | ⌘=, ⌘−, ⌘0 | Ctrl+=, Ctrl+-, Ctrl+0 |
+| Barra lateral, Panel de detalles, los dos | ⌃⌘S, ⌃⌘I, ⇧⇥ | Ctrl+S, Ctrl+I, Mayús+Tab |
+| Activar, Desactivar, Activar temporalmente | ⌘E, ⇧⌘E, ⌥⌘E | Ctrl+E, Ctrl+Mayús+E, Ctrl+Alt+E |
+| Añadir a favoritos | ⌘D | Ctrl+D |
+| Usar la fuente en la app de diseño | ⌘↩ | Ctrl+Enter |
+| Estilo anterior, siguiente | ←, → | ←, → |
+| Imprimir | ⌘P | Ctrl+P |
+| Pantalla completa | ⌃⌘F | F11 |
+
 ## Asistentes de IA
 
 En **Ajustes ▸ Automatización ▸ Asistentes de IA**, «Permitir que los asistentes de IA usen
@@ -101,7 +126,7 @@ la reconoce por su nombre anterior.
 | Carpeta o archivo | Qué hay |
 | --- | --- |
 | `src` | el código de YA! Font (el mismo para todos los sistemas) |
-| `assets/icons` | los iconos de la app y de las bibliotecas `.fcl` (dibujos en `source`; `cargo run -- --make-icons assets/icons` los vuelve a generar, `--make-android-icons android/res` los de Android) |
+| `assets/icons` | los iconos de la app y de las bibliotecas `.fcl` (dibujos en `source`; `cargo run -- --make-icons assets/icons` los vuelve a generar, `--make-android-icons android/res` los de Android) y, en `ui`, los de la interfaz (los de línea de la barra superior son de Lucide, licencia ISC en `ui/LICENSE-lucide.txt`) |
 | `packaging` | los instaladores de cada sistema y sus pruebas |
 | `android`, `ipados` | los paquetes de Android e iPadOS (compilan `src` como app móvil) |
 | `.github/workflows/build.yml` | la compilación automática en GitHub |

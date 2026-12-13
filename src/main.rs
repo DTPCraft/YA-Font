@@ -2,8 +2,11 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
 mod brand;
+mod family;
 mod finder;
 mod gridview;
+mod menubar;
+mod topbar;
 mod keys;
 mod fonts;
 
@@ -32,6 +35,7 @@ mod i18n_extra8;
 mod i18n_extra9;
 mod i18n_extra10;
 mod i18n_extra11;
+mod i18n_extra12;
 mod fcl;
 mod paths;
 mod menus;
@@ -304,38 +308,14 @@ struct App {
     /// The app icon shown now (dark tile or light), and when the system's look was last checked.
     icon_dark: Option<bool>,
     icon_checked: f64,
-}
-
-/// What happened to a panel tab this frame.
-enum TabAction {
-    None,
-    /// Clicked: fold or unfold the panel.
-    Toggle,
-    /// Held and dragged: the pointer moved this far sideways since the drag began.
-    Drag(f32),
-    DragEnd,
-}
-
-/// One of the toolbar's view switches (grid, list), drawn as before: a soft square under the pointer,
-/// accent-outlined when it's the view in use. Returns whether it was clicked.
-fn view_button(ui: &mut egui::Ui, pal: &Pal, on: bool, tip: &str, draw: impl FnOnce(&egui::Painter, Pos2, Color32)) -> bool {
-    let (r, resp) = ui.allocate_exact_size(Vec2::splat(26.0), Sense::click());
-    if resp.hovered() || on {
-        ui.painter().rect_filled(r, 4.0, if on { pal.hover } else { pal.hover.gamma_multiply(0.5) });
-    }
-    if on {
-        ui.painter().rect_stroke(r, 4.0, Stroke::new(1.0, pal.accent), eframe::egui::StrokeKind::Inside);
-    }
-    draw(ui.painter(), r.center(), if on { pal.accent } else { pal.muted });
-    resp.on_hover_text(tip).clicked()
-}
-
-/// A magnifying glass, where the system has no symbol for it: a ring and a short handle.
-fn paint_magnifier(p: &egui::Painter, c: Pos2, col: Color32) {
-    let st = Stroke::new(1.5_f32, col);
-    let ring = c + Vec2::new(-1.2, -1.2);
-    p.circle_stroke(ring, 4.6, st);
-    p.line_segment([ring + Vec2::new(3.3, 3.3), ring + Vec2::new(6.6, 6.6)], Stroke::new(1.9_f32, col));
+    /// The menu bar (the Mac's own; a bar in the window elsewhere) and the windows it opens.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    menu: menubar::MenuBar,
+    about_open: bool,
+    about_icon: Option<(bool, TextureHandle)>,
+    shortcuts_open: bool,
+    /// Quit was chosen: the window closes for good, also when it would only go to the menu bar.
+    quitting: bool,
 }
 
 /// The system symbol Finder-style rows use for each sidebar entry (SF Symbols names).
@@ -446,55 +426,10 @@ fn paint_view_icon(p: &egui::Painter, view: View, c: Pos2, icol: Color32) {
     }
 }
 
-/// A small tab sitting on a panel's edge. `on_left` is the left panel's tab.
-/// Click it to fold/unfold the panel; hold it and drag sideways to make the panel wider or narrower.
-#[allow(clippy::too_many_arguments)]
-fn panel_tab(ctx: &egui::Context, id: &str, edge_x: f32, on_left: bool, open: bool, pal: &Pal, hide: &str, show: &str) -> TabAction {
-    let screen = ctx.content_rect();
-    let size = Vec2::new(14.0, 56.0);
-    // The tab sticks out from the panel into the font list.
-    let x = if on_left { edge_x } else { edge_x - size.x };
-    let pos = Pos2::new(x, screen.center().y - size.y / 2.0);
-    let mut action = TabAction::None;
-    egui::Area::new(egui::Id::unique(id)).order(egui::Order::Foreground).fixed_pos(pos).show(ctx, |ui| {
-        let (r, resp) = ui.allocate_exact_size(size, Sense::click_and_drag());
-        if resp.dragged() && open {
-            ctx.set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
-        }
-        if resp.drag_stopped() {
-            action = TabAction::DragEnd;
-        } else if resp.dragged() && open {
-            let start = ctx.input(|i| i.pointer.press_origin()).unwrap_or_default();
-            let now = ctx.input(|i| i.pointer.interact_pos()).unwrap_or(start);
-            action = TabAction::Drag(now.x - start.x);
-        }
-        let rounding = if on_left {
-            egui::CornerRadius { nw: 0, sw: 0, ne: 7, se: 7 }
-        } else {
-            egui::CornerRadius { nw: 7, sw: 7, ne: 0, se: 0 }
-        };
-        let fill = if resp.hovered() { pal.accent_soft } else { pal.sidebar };
-        ui.painter().rect(r, rounding, fill, Stroke::new(1.0_f32, pal.line), eframe::egui::StrokeKind::Inside);
-        // The arrow points where the panel will go.
-        let points_left = on_left == open;
-        let c = r.center();
-        let col = if resp.hovered() { pal.accent } else { pal.muted };
-        let st = Stroke::new(1.6_f32, col);
-        let (a, b) = if points_left { (2.0, -2.0) } else { (-2.0, 2.0) };
-        ui.painter().line_segment([c + Vec2::new(a, -5.0), c + Vec2::new(b, 0.0)], st);
-        ui.painter().line_segment([c + Vec2::new(b, 0.0), c + Vec2::new(a, 5.0)], st);
-        if resp.on_hover_text(if open { hide } else { show }).clicked() {
-            action = TabAction::Toggle;
-        }
-    });
-    action
-}
-
-/// A thin strip along a panel's edge that can be dragged to resize it. Returns the sideways
-/// movement since the drag began, or None when it isn't being dragged.
-fn panel_edge(ctx: &egui::Context, id: &str, edge_x: f32) -> (Option<f32>, bool) {
-    let screen = ctx.content_rect();
-    let rect = Rect::from_min_max(Pos2::new(edge_x - 3.0, screen.top() + 50.0), Pos2::new(edge_x + 3.0, screen.bottom() - 26.0));
+/// A thin strip in the gap beside a panel's card that can be dragged to resize it. Returns the
+/// sideways movement since the drag began, or None when it isn't being dragged.
+fn panel_edge(ctx: &egui::Context, id: &str, edge_x: f32, top: f32, bottom: f32) -> (Option<f32>, bool) {
+    let rect = Rect::from_min_max(Pos2::new(edge_x - 4.0, top), Pos2::new(edge_x + 4.0, bottom));
     let mut out = (None, false);
     egui::Area::new(egui::Id::unique(id)).order(egui::Order::Middle).fixed_pos(rect.min).show(ctx, |ui| {
         let (_, resp) = ui.allocate_exact_size(rect.size(), Sense::drag());
@@ -683,6 +618,12 @@ impl App {
             scan_again: false,
             icon_dark: None,
             icon_checked: -10.0,
+            menu: menubar::MenuBar::default(),
+            // YAFONT_ABOUT / YAFONT_SHORTCUTS (test pictures): About or Keyboard Shortcuts open.
+            about_open: std::env::var("YAFONT_ABOUT").is_ok(),
+            about_icon: None,
+            shortcuts_open: std::env::var("YAFONT_SHORTCUTS").is_ok(),
+            quitting: false,
             search: std::env::var("YAFONT_SEARCH").unwrap_or_default(),
             preview: settings.default_preview.clone(),
             size: settings.default_size,
@@ -1704,146 +1645,6 @@ impl App {
         self.sidebar_libraries(ui);
     }
 
-    /// The top bar, left to right: search (with the system's magnifying glass) | "Frase" and the
-    /// phrase's field | sentence, capitals, small letters and numbers | grid and list views |
-    /// size, target app, light/dark, print and settings (as before, at the right edge).
-    fn toolbar(&mut self, ui: &mut egui::Ui) {
-        let pal = self.pal;
-        let lang = self.settings.lang;
-        let t = move |k: K| i18n::tr(lang, k);
-        let es = lang == 1;
-        ui.horizontal_centered(|ui| {
-            // 1. Search fonts: the field with the system's magnifying glass drawn inside it.
-            let search = oslook::field(
-                ui,
-                egui::TextEdit::singleline(&mut self.search)
-                    .hint_text(t(K::SearchFonts))
-                    .desired_width(180.0)
-                    .margin(Margin { left: 26, right: 8, top: 5, bottom: 5 }),
-            );
-            let glass = Pos2::new(search.rect.left() + 14.0, search.rect.center().y);
-            if !oslook::symbol(ui, "magnifyingglass", glass, 13.0, pal.muted) {
-                paint_magnifier(ui.painter(), glass, pal.muted);
-            }
-            ui.separator();
-
-            // 2. "Frase": brings the phrase back; its field follows (laid out below, from the right,
-            //    so it takes the room the other groups leave).
-            let phrase = self.settings.default_preview.clone();
-            let on_phrase = self.preview == phrase;
-            let frase = ui.selectable_label(on_phrase, presets(lang)[0].0);
-            if frase.on_hover_text(if es { "Mostrar la frase" } else { "Show the phrase" }).clicked() {
-                self.preview = phrase.clone();
-            }
-
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                // 6. The icons at the right edge, as they were: settings, print, light/dark, the app
-                //    YA! Font works with, and the sample size.
-                let (r, resp) = ui.allocate_exact_size(Vec2::splat(28.0), Sense::click());
-                if resp.hovered() || self.settings_open {
-                    ui.painter().rect_filled(r, 6.0, pal.hover);
-                }
-                settings::paint_gear(ui.painter(), r.center(), pal.ink, if resp.hovered() || self.settings_open { pal.hover } else { pal.panel });
-                if resp.on_hover_text(format!("{} (⌘,)", t(K::Settings))).clicked() {
-                    self.settings_open = !self.settings_open;
-                }
-                let (r, resp) = ui.allocate_exact_size(Vec2::splat(28.0), Sense::click());
-                if resp.hovered() || self.print.is_some() {
-                    ui.painter().rect_filled(r, 6.0, pal.hover);
-                }
-                settings::paint_printer(ui.painter(), r.center(), pal.ink, if resp.hovered() || self.print.is_some() { pal.hover } else { pal.panel });
-                if resp.on_hover_text(format!("{} (⌘P)", t(K::Print))).clicked() {
-                    self.open_print();
-                }
-                let dark = self.pal.dark;
-                let (r, resp) = ui.allocate_exact_size(Vec2::splat(28.0), Sense::click());
-                if resp.hovered() {
-                    ui.painter().rect_filled(r, 6.0, pal.hover);
-                }
-                settings::paint_theme_icon(ui.painter(), r.center(), dark, pal.ink, pal.panel);
-                if resp.on_hover_text(if dark { t(K::SwitchLight) } else { t(K::SwitchDark) }).clicked() {
-                    self.settings.theme = if dark { settings::ThemeChoice::Light } else { settings::ThemeChoice::Dark };
-                    self.settings.save();
-                }
-                // The app YA! Font works with (Auto Activation): click to use the font there.
-                self.target_button(ui);
-                ui.separator();
-                ui.label(egui::RichText::new(format!("{} px", self.size.round())).color(pal.ink).monospace());
-                ui.label(egui::RichText::new("A").size(19.0).color(pal.muted));
-                ui.spacing_mut().slider_width = 110.0;
-                ui.add(egui::Slider::new(&mut self.size, mechanics::SIZE_MIN..=mechanics::SIZE_MAX).show_value(false));
-                ui.label(egui::RichText::new("A").size(12.0).color(pal.muted));
-                ui.separator();
-
-                // 5. Grid and list views (right to left: list, then grid).
-                let mode = self.settings.view_mode;
-                let list_tip = if es { "Lista detallada" } else { "Detailed list" };
-                if view_button(ui, &pal, mode == settings::ViewMode::List, list_tip, |p, c, col| {
-                    for dy in [-5.0, 0.0, 5.0] {
-                        p.rect_filled(Rect::from_center_size(c + Vec2::new(-6.0, dy), Vec2::splat(2.2)), 0.5, col);
-                        p.line_segment([c + Vec2::new(-2.0, dy), c + Vec2::new(6.5, dy)], Stroke::new(1.4, col));
-                    }
-                }) {
-                    self.settings.view_mode = settings::ViewMode::List;
-                    self.settings.save();
-                }
-                // Samples (the button in the middle): each family's sample
-                // in a row, drawn as a large "A" beside lines of text.
-                let samples_tip = if es { "Muestras" } else { "Samples" };
-                if view_button(ui, &pal, mode == settings::ViewMode::Samples, samples_tip, |p, c, col| {
-                    p.text(c + Vec2::new(-3.5, 0.5), Align2::CENTER_CENTER, "A", FontId::proportional(15.0), col);
-                    for (dy, w) in [(-3.5, 5.0), (0.5, 5.0), (4.5, 3.5)] {
-                        p.line_segment([c + Vec2::new(2.5, dy), c + Vec2::new(2.5 + w, dy)], Stroke::new(1.4, col));
-                    }
-                }) {
-                    self.settings.view_mode = settings::ViewMode::Samples;
-                    self.settings.save();
-                }
-                let grid_tip = if es { "Cuadrícula" } else { "Grid" };
-                if view_button(ui, &pal, mode == settings::ViewMode::Grid, grid_tip, |p, c, col| {
-                    for (dx, dy) in [(-4.0, -4.0), (4.0, -4.0), (-4.0, 4.0), (4.0, 4.0)] {
-                        p.rect_filled(Rect::from_center_size(c + Vec2::new(dx, dy), Vec2::splat(5.0)), 1.0, col);
-                    }
-                }) {
-                    self.settings.view_mode = settings::ViewMode::Grid;
-                    self.settings.save();
-                }
-                ui.separator();
-
-                // 4. Sentence, capitals, small letters and numbers (right to left).
-                let tips: [&str; 5] = if es {
-                    ["", "Oración", "Mayúsculas", "Minúsculas", "Números"]
-                } else {
-                    ["", "Sentence", "Capitals", "Small letters", "Numbers"]
-                };
-                for (i, (name, text)) in presets(lang).into_iter().enumerate().skip(1).rev() {
-                    let on = self.preview == text;
-                    if ui.selectable_label(on, name).on_hover_text(tips[i]).clicked() {
-                        self.preview = text.to_string();
-                    }
-                }
-                ui.separator();
-
-                // 3. The phrase's field: shows the sample, and what the person types becomes the
-                //    phrase "Frase" brings back.
-                let w = (ui.available_width() - 6.0).max(80.0);
-                let resp = oslook::field(
-                    ui,
-                    egui::TextEdit::singleline(&mut self.preview)
-                        .hint_text(t(K::TypeToPreview))
-                        .desired_width(w)
-                        .margin(Margin::symmetric(8, 5)),
-                );
-                if resp.changed() && !presets(lang).iter().skip(1).any(|(_, p)| *p == self.preview) {
-                    self.settings.default_preview = self.preview.clone();
-                }
-                if resp.lost_focus() {
-                    self.settings.save();
-                }
-            });
-        });
-    }
-
     /// The style a family row shows: the one chosen on its style bars (or with ← →), else its
     /// default style.
     fn family_face(&self, family: usize) -> usize {
@@ -2393,8 +2194,9 @@ impl eframe::App for App {
         if self.bg.sleep.swap(false, std::sync::atomic::Ordering::SeqCst) {
             self.go_to_menu_bar(ctx);
         }
-        // With "keep running in the menu bar", closing the window only puts it away.
-        if keep && ctx.input(|i| i.viewport().close_requested()) {
+        // With "keep running in the menu bar", closing the window only puts it away (Quit, from
+        // the menu bar, really quits).
+        if keep && !self.quitting && ctx.input(|i| i.viewport().close_requested()) {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.go_to_menu_bar(ctx);
         }
@@ -2490,20 +2292,6 @@ impl eframe::App for App {
 
         self.apply_theme(ctx);
         let pal = self.pal;
-        let lang = self.settings.lang;
-        let t = move |k: K| i18n::tr(lang, k);
-        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Comma)) {
-            self.settings_open = !self.settings_open;
-        }
-        // ⌘+ / ⌘− change the preview size by one step, within the slider's limits.
-        let bigger = ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Equals) || i.consume_key(egui::Modifiers::COMMAND, egui::Key::Plus));
-        let smaller = ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Minus));
-        if bigger {
-            self.size = (self.size + mechanics::SIZE_STEP).min(mechanics::SIZE_MAX);
-        }
-        if smaller {
-            self.size = (self.size - mechanics::SIZE_STEP).max(mechanics::SIZE_MIN);
-        }
 
         self.google_sync(ctx);
 
@@ -2540,17 +2328,35 @@ impl eframe::App for App {
             self.autoact.settings_seen = false;
         }
 
-        egui::Panel::top("toolbar")
-            .exact_size(50.0)
-            .frame(egui::Frame::NONE.fill(pal.panel).inner_margin(Margin::symmetric(14, 0)).stroke(Stroke::new(1.0_f32, pal.line)))
-            .show(root, |ui| self.toolbar(ui));
+        // The menu bar: the Mac's own at the top of the screen; a bar in the window elsewhere.
+        self.poll_menu_bar(ctx);
+        let menubar_h = if cfg!(target_os = "macos") { 0.0 } else { family::MENUBAR_H };
+        if !cfg!(target_os = "macos") {
+            egui::Panel::top("menubar")
+                .exact_size(family::MENUBAR_H)
+                .show_separator_line(false)
+                .frame(egui::Frame::NONE.fill(pal.panel).inner_margin(Margin::symmetric(8, 2)))
+                .show(root, |ui| self.menu_bar_in_window(ui));
+        }
+        self.menu_shortcuts(ctx);
+
+        // The YA! family's window (YA! Design, YA! Box): a slim top bar (in the title bar on
+        // macOS), and floating cards on the canvas with the same gap around each — the sidebar,
+        // the fonts and the details.
+        egui::Panel::top("topbar")
+            .exact_size(family::TOP_H)
+            .show_separator_line(false)
+            .frame(egui::Frame::NONE.fill(pal.panel))
+            .show(root, |ui| self.top_bar(ui));
+        let gap = finder::CARD_INSET;
+        let gap_f = gap as f32;
 
         let mut left_open = self.left_open;
         let left = egui::Panel::left("sidebar")
             .exact_size(self.settings.left_w)
             .resizable(false)
-            // Finder's sidebar on macOS 26: a card floating over the window, inset from its edges.
-            .frame(egui::Frame::NONE.fill(pal.panel).inner_margin(Margin::same(finder::CARD_INSET)))
+            .show_separator_line(false)
+            .frame(egui::Frame::NONE.fill(pal.pasteboard).inner_margin(Margin { left: gap, right: 0, top: gap, bottom: gap }))
             .show_collapsible(root, &mut left_open, |ui| {
                 let card = ui.max_rect();
                 finder::paint_card(ui, card, &pal);
@@ -2560,23 +2366,6 @@ impl eframe::App for App {
                 });
             });
         let left_edge = left.as_ref().map(|r| r.response.rect.right()).unwrap_or(ctx.content_rect().left());
-
-        let shown = self.count(self.view);
-        let styles: usize = (0..self.lib.families.len())
-            .filter(|&i| self.family_matches(i, self.view))
-            .map(|i| self.lib.families[i].faces.len())
-            .sum();
-        egui::Panel::bottom("status")
-            .exact_size(26.0)
-            .frame(egui::Frame::NONE.fill(pal.status).inner_margin(Margin::symmetric(14, 0)).stroke(Stroke::new(1.0_f32, pal.line)))
-            .show(root, |ui| {
-                ui.horizontal_centered(|ui| {
-                    ui.label(egui::RichText::new(t(K::StatusLine).replace("{n}", &shown.to_string()).replace("{m}", &styles.to_string())).size(12.5).color(pal.muted));
-                    if let Some(n) = &self.notice {
-                        ui.label(egui::RichText::new(n).size(12.5).color(pal.warn));
-                    }
-                });
-            });
 
         let mut right_edge = None;
         if self.settings.show_details {
@@ -2589,8 +2378,9 @@ impl eframe::App for App {
             let right = egui::Panel::right("details")
                 .exact_size(self.settings.right_w)
                 .resizable(false)
-                // The same floating card and colour as the sidebar (Finder's look on macOS 26).
-                .frame(egui::Frame::NONE.fill(pal.panel).inner_margin(Margin::same(finder::CARD_INSET)))
+                .show_separator_line(false)
+                // The same floating card as the sidebar.
+                .frame(egui::Frame::NONE.fill(pal.pasteboard).inner_margin(Margin { left: 0, right: gap, top: gap, bottom: gap }))
                 .show_collapsible(root, &mut right_open, |ui| {
                     let card = ui.max_rect();
                     self.details_card = Some(card);
@@ -2602,12 +2392,12 @@ impl eframe::App for App {
         }
 
         egui::CentralPanel::default()
-            .frame(egui::Frame::NONE.fill(pal.panel))
-            .show(root, |ui| self.list(ui));
+            .frame(egui::Frame::NONE.fill(pal.pasteboard).inner_margin(Margin::same(gap)))
+            .show(root, |ui| self.list_card(ui));
 
-        // The tabs on the panel edges that fold a panel away or bring it back
-        // (hidden while a window such as Settings or Google Fonts is open on top).
-        // Holding a tab and dragging, or dragging a panel's edge, resizes the panel.
+        // Dragging the gap beside a panel resizes it (not while a window such as Settings or
+        // Google Fonts is open on top). The panels are shown and hidden from the top bar's panels
+        // button and the View menu.
         let window_open = self.settings_open
             || self.new_lib.is_some()
             || self.gf.open
@@ -2632,29 +2422,16 @@ impl eframe::App for App {
                 this.settings.save();
             }
         };
-        if !window_open {
-            if self.left_open {
-                let (d, end) = panel_edge(ctx, "left-edge", left_edge);
-                resize(self, true, d, end);
-            }
-            match panel_tab(ctx, "left-tab", left_edge, true, self.left_open, &pal, t(K::HidePanel), t(K::ShowPanel)) {
-                TabAction::Toggle => self.left_open = !self.left_open,
-                TabAction::Drag(dx) => resize(self, true, Some(dx), false),
-                TabAction::DragEnd => resize(self, true, None, true),
-                TabAction::None => {}
-            }
+        // The cards run from below the top bar to the canvas's bottom gap.
+        let cards_top = ctx.content_rect().top() + menubar_h + family::TOP_H + gap_f;
+        let cards_bottom = ctx.content_rect().bottom() - gap_f;
+        if !window_open && self.left_open {
+            let (d, end) = panel_edge(ctx, "left-edge", left_edge + gap_f / 2.0, cards_top, cards_bottom);
+            resize(self, true, d, end);
         }
-        if let Some(edge) = right_edge.filter(|_| !window_open) {
-            if self.right_open {
-                let (d, end) = panel_edge(ctx, "right-edge", edge);
-                resize(self, false, d, end);
-            }
-            match panel_tab(ctx, "right-tab", edge, false, self.right_open, &pal, t(K::HidePanel), t(K::ShowPanel)) {
-                TabAction::Toggle => self.right_open = !self.right_open,
-                TabAction::Drag(dx) => resize(self, false, Some(dx), false),
-                TabAction::DragEnd => resize(self, false, None, true),
-                TabAction::None => {}
-            }
+        if let Some(edge) = right_edge.filter(|_| !window_open && self.right_open) {
+            let (d, end) = panel_edge(ctx, "right-edge", edge - gap_f / 2.0, cards_top, cards_bottom);
+            resize(self, false, d, end);
         }
 
         // A glyph being dragged from the Glyphs page follows the pointer; dropped on the target
@@ -2739,8 +2516,13 @@ impl eframe::App for App {
         self.missing_window(ctx);
         self.print_window(ctx);
         self.list_pick_window(ctx);
-        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::P)) && self.print.is_none() {
-            self.open_print();
+        self.about_window(ctx);
+        self.shortcuts_window(ctx);
+        // YAFONT_DUMP_MENU=<file> (test runs): the menu bar written out as text.
+        if self.screenshot.is_some() && self.frame == 30 {
+            if let Ok(path) = std::env::var("YAFONT_DUMP_MENU") {
+                let _ = std::fs::write(path, self.menu_text());
+            }
         }
         self.similar_window(ctx);
         self.google_window(ctx);
@@ -2900,6 +2682,12 @@ fn main() -> eframe::Result<()> {
         // Linux: the window's app id (Wayland) and class (X11), as its .desktop file names it.
         .with_app_id(brand::ID)
         .with_icon(std::sync::Arc::new(appicon::window_icon(appicon::system_is_dark())));
+    // macOS: the top bar lives in the title bar (Pixelmator Pro's unified look, as YA! Design and
+    // YA! Box have it); the window's buttons sit at its left.
+    #[cfg(target_os = "macos")]
+    {
+        viewport = viewport.with_fullsize_content_view(true).with_titlebar_shown(false).with_title_shown(false);
+    }
     // --screenshot (the automatic checks): the window opens without taking focus, so a check never
     // gets in the way of what the person is doing; on Windows also behind the other windows (a
     // covered window still draws there; on macOS and Linux it may stop drawing, so it isn't lowered).

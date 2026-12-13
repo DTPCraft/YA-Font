@@ -475,21 +475,11 @@ pub struct Pal {
     pub status: Color32,
     pub hover: Color32,
     pub face_bg: Color32,
+    /// Fills set inside the cards (grid tiles, groups of options): a shade apart from the card.
     pub card: Color32,
     pub warn: Color32,
-}
-
-/// A colour with transparency laid over `bg` (an opaque result).
-fn over(c: Color32, bg: Color32) -> Color32 {
-    let [r, g, b, a] = c.to_srgba_unmultiplied();
-    let t = a as f32 / 255.0;
-    let m = |x: u8, y: u8| (y as f32 + (x as f32 - y as f32) * t).round() as u8;
-    Color32::from_rgb(m(r, bg.r()), m(g, bg.g()), m(b, bg.b()))
-}
-
-/// An opaque colour (a translucent one laid over `bg`).
-fn opaque(c: Color32, bg: Color32) -> Color32 {
-    over(c, bg)
+    /// The canvas the floating cards sit on (Pixelmator Pro's, as YA! Design and YA! Box show it).
+    pub pasteboard: Color32,
 }
 
 fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
@@ -506,32 +496,51 @@ impl Pal {
         Pal::from_system(accent, true)
     }
 
-    /// The host system's own colours for its light or dark look (oslook::system_colors: AppKit's
-    /// named colours on macOS, Windows 11 Fluent, GNOME libadwaita), with the accent.
+    /// The YA! family's colours (the same as YA! Design's and YA! Box's): macOS's dark and light
+    /// looks, used on every system so the three apps look alike wherever they run, with the accent
+    /// the person chose. The window's bar is `panel`; the floating cards (`finder::card_fill`) sit
+    /// on the darker `pasteboard`.
     fn from_system(accent: usize, dark: bool) -> Pal {
-        let sys = crate::oslook::system_colors(dark);
         let a = accent_color(accent, dark);
-        let panel = opaque(sys.content, Color32::BLACK);
-        // Text and lines with transparency, flattened over the content background.
-        let ink = over(sys.label, panel);
-        let muted = over(sys.secondary, panel);
-        let line = over(sys.separator, panel);
-        let sidebar = opaque(sys.sidebar, panel);
-        let status = opaque(sys.window, panel);
-        Pal {
-            dark,
-            accent: a,
-            accent_soft: mix(panel, a, if dark { 0.28 } else { 0.14 }),
-            ink,
-            muted,
-            line,
-            sidebar,
-            panel,
-            status,
-            hover: mix(panel, ink, if dark { 0.08 } else { 0.05 }),
-            face_bg: mix(panel, ink, 0.02),
-            card: mix(panel, ink, if dark { 0.06 } else { 0.035 }),
-            warn: if dark { Color32::from_rgb(0xe8, 0x9a, 0x5a) } else { Color32::from_rgb(0xc0, 0x6a, 0x2b) },
+        if dark {
+            let panel = Color32::from_rgb(0x1E, 0x1E, 0x1F);
+            let card = mix(panel, Color32::WHITE, 0.055);
+            let ink = Color32::from_rgb(0xE2, 0xE2, 0xE4);
+            Pal {
+                dark,
+                accent: a,
+                accent_soft: mix(card, a, 0.28),
+                ink,
+                muted: Color32::from_rgb(0x9A, 0x9A, 0xA0),
+                line: Color32::from_rgb(0x34, 0x34, 0x37),
+                sidebar: card,
+                panel,
+                status: panel,
+                hover: mix(panel, Color32::WHITE, 0.10),
+                face_bg: mix(card, ink, 0.02),
+                card: mix(card, Color32::WHITE, 0.045),
+                warn: Color32::from_rgb(0xe8, 0x9a, 0x5a),
+                pasteboard: Color32::from_rgb(0x1A, 0x1A, 0x1B),
+            }
+        } else {
+            let panel = Color32::from_rgb(0xF4, 0xF4, 0xF6);
+            let ink = Color32::from_rgb(0x1D, 0x1D, 0x1F);
+            Pal {
+                dark,
+                accent: a,
+                accent_soft: mix(Color32::WHITE, a, 0.16),
+                ink,
+                muted: Color32::from_rgb(0x6E, 0x6E, 0x73),
+                line: Color32::from_rgb(0xD9, 0xD9, 0xDE),
+                sidebar: Color32::WHITE,
+                panel,
+                status: panel,
+                hover: Color32::from_rgb(0xEA, 0xEA, 0xEE),
+                face_bg: mix(Color32::WHITE, ink, 0.02),
+                card: Color32::from_rgb(0xF2, 0xF2, 0xF5),
+                warn: Color32::from_rgb(0xc0, 0x6a, 0x2b),
+                pasteboard: Color32::from_rgb(0xE2, 0xE2, 0xE7),
+            }
         }
     }
 
@@ -563,48 +572,6 @@ impl Pal {
         // Buttons, pop-up menus, fields and shadows like the system's.
         crate::oslook::apply_visuals(&mut v, self.dark);
         v
-    }
-}
-
-/// A cog wheel.
-pub fn paint_gear(p: &egui::Painter, c: Pos2, ink: Color32, bg: Color32) {
-    for i in 0..8 {
-        let a = i as f32 * std::f32::consts::TAU / 8.0;
-        let d = Vec2::angled(a);
-        p.line_segment([c + d * 5.0, c + d * 8.5], Stroke::new(3.0_f32, ink));
-    }
-    p.circle_filled(c, 6.2, ink);
-    p.circle_filled(c, 2.6, bg);
-}
-
-/// A printer, drawn in the same weight as the cog wheel: paper going in at the top, the body,
-/// and the printed sheet coming out.
-pub fn paint_printer(p: &egui::Painter, c: Pos2, ink: Color32, bg: Color32) {
-    let st = Stroke::new(1.8_f32, ink);
-    // Paper in.
-    p.rect_stroke(egui::Rect::from_center_size(c + Vec2::new(0.0, -6.0), Vec2::new(9.0, 6.0)), 1.0, st, eframe::egui::StrokeKind::Inside);
-    // Body.
-    p.rect_filled(egui::Rect::from_center_size(c + Vec2::new(0.0, 0.5), Vec2::new(18.0, 8.5)), 2.5, ink);
-    // Printed sheet, over the body.
-    let sheet = egui::Rect::from_center_size(c + Vec2::new(0.0, 5.0), Vec2::new(10.0, 7.5));
-    p.rect_filled(sheet, 1.0, bg);
-    p.rect_stroke(sheet, 1.0, st, eframe::egui::StrokeKind::Inside);
-    p.line_segment([sheet.left_center() + Vec2::new(2.5, 0.5), sheet.right_center() + Vec2::new(-2.5, 0.5)], Stroke::new(1.2_f32, ink));
-    // Status light.
-    p.circle_filled(c + Vec2::new(6.0, -1.0), 1.1, bg);
-}
-
-/// A sun when dark mode is on (click for light), a moon otherwise.
-pub fn paint_theme_icon(p: &egui::Painter, c: Pos2, dark: bool, ink: Color32, bg: Color32) {
-    if dark {
-        p.circle_filled(c, 4.0, ink);
-        for i in 0..8 {
-            let d = Vec2::angled(i as f32 * std::f32::consts::TAU / 8.0);
-            p.line_segment([c + d * 6.5, c + d * 9.0], Stroke::new(1.6_f32, ink));
-        }
-    } else {
-        p.circle_filled(c, 7.5, ink);
-        p.circle_filled(c + Vec2::new(4.0, -3.5), 6.5, bg);
     }
 }
 

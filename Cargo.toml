@@ -71,6 +71,9 @@ objc2 = { version = "0.6", features = ["exception"] }
 block2 = "0.6"
 objc2-foundation = { version = "0.3", features = ["NSData", "NSString", "NSGeometry"] }
 objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSResponder", "NSRunningApplication", "NSWindow", "NSPasteboard"] }
+# The Mac's own menu bar (NSMenu), as the Human Interface Guidelines ask (YA! Design's and
+# YA! Box's too; the same version the menu bar icon already brings).
+muda = { version = "0.21", default-features = false }
 
 [target.'cfg(target_os = "ios")'.dependencies]
 winit = { version = "0.30", default-features = false }

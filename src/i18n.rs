@@ -376,6 +376,49 @@ pub enum K {
     CopyAddress,
     CopySetup,
     CopiedNote,
+    // The menu bar, the panels button, About and Keyboard Shortcuts (i18n_extra12).
+    MenuFile,
+    MenuEdit,
+    MenuView,
+    MenuGo,
+    MenuFont,
+    MenuTools,
+    MenuWindow,
+    MenuHelp,
+    AboutApp,
+    Services,
+    HideApp,
+    HideOthers,
+    ShowAll,
+    QuitApp,
+    QuitPlain,
+    CloseWindow,
+    SettingsDots,
+    CopyFontName,
+    ViewGrid,
+    ViewSamples,
+    ViewList,
+    SampleText,
+    SizeMenu,
+    Bigger,
+    Smaller,
+    DefaultSize,
+    Sidebar,
+    TogglePanels,
+    DetailsPage,
+    FullScreen,
+    PrevStyle,
+    NextStyle,
+    Minimize,
+    Zoom,
+    BringAllFront,
+    KeyboardShortcuts,
+    ShortcutsNote,
+    AboutText,
+    FamilyNote,
+    VersionN,
+    CloseBtn,
+    PanelsTip,
 }
 
 pub const N: usize = 65;
@@ -420,8 +463,10 @@ pub fn tr(lang: usize, k: K) -> &'static str {
             crate::i18n_extra9::EXTRA9[lang][j - crate::i18n_extra6::N7 - crate::i18n_extra7::N8 - crate::i18n_extra8::N9]
         } else if j < crate::i18n_extra6::N7 + crate::i18n_extra7::N8 + crate::i18n_extra8::N9 + crate::i18n_extra9::N10 + crate::i18n_extra10::N11 {
             crate::i18n_extra10::EXTRA10[lang][j - crate::i18n_extra6::N7 - crate::i18n_extra7::N8 - crate::i18n_extra8::N9 - crate::i18n_extra9::N10]
-        } else {
+        } else if j < crate::i18n_extra6::N7 + crate::i18n_extra7::N8 + crate::i18n_extra8::N9 + crate::i18n_extra9::N10 + crate::i18n_extra10::N11 + crate::i18n_extra11::N12 {
             crate::i18n_extra11::EXTRA11[lang][j - crate::i18n_extra6::N7 - crate::i18n_extra7::N8 - crate::i18n_extra8::N9 - crate::i18n_extra9::N10 - crate::i18n_extra10::N11]
+        } else {
+            crate::i18n_extra12::EXTRA12[lang][j - crate::i18n_extra6::N7 - crate::i18n_extra7::N8 - crate::i18n_extra8::N9 - crate::i18n_extra9::N10 - crate::i18n_extra10::N11 - crate::i18n_extra11::N12]
         }
     }
 }
@@ -812,3 +857,4 @@ const KO: [&str; N] = [
     "지금 새 서체 찾기", "즐겨찾기 지우기 ({n})", "YA! Font는 서체를 읽기만 합니다. 옮기거나 바꾸거나 지우지 않습니다.",
     "다람쥐 헌 쳇바퀴에 타고파", "YA! Font의 언어를 바꿉니다. 서체 이름은 그대로입니다.",
 ];
+

@@ -76,9 +76,10 @@ impl App {
                 let bar_hover: Option<usize> = bars.as_ref().and_then(|b| ui.input(|i| i.pointer.hover_pos()).filter(|p| ui.clip_rect().contains(*p)).and_then(|p| b.index_at(p)));
                 let face = bar_hover.map(|i| bar_faces[i]).unwrap_or(chosen);
                 let p = ui.painter().clone();
-                // The sample's square: the card colour, the accent's tint when chosen.
+                // The sample's square: a shade apart from the list's card with a hairline edge (as
+                // the YA! family sets groups inside its cards), the accent's tint when chosen.
                 let fill = if sel { pal.accent_soft } else if resp.hovered() { pal.hover } else { pal.card };
-                p.rect_filled(sample, CornerRadius::same(10), fill);
+                crate::family::well(&p, sample, 10, &pal, fill);
                 if sel {
                     p.rect_stroke(sample, CornerRadius::same(10), Stroke::new(2.0, pal.accent), egui::StrokeKind::Inside);
                 }
