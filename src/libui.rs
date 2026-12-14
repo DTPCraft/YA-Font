@@ -21,14 +21,18 @@ impl App {
         let key = if kind == LibKind::Fcl { "libraries" } else { "folders" };
         let open = !self.folded.contains(key);
         let mut add = false;
-        // Finder's section title, with "+" at the right: a new YA! Font library, or a folder.
-        let clicked = crate::finder::section_header(ui, &pal, title, open, |ui| {
+        let mut menu_action: Option<crate::menus::MenuAction> = None;
+        let mut native_menu: Option<(usize, Option<usize>)> = None;
+        let indices: Vec<usize> = (0..self.libraries.len()).filter(|&i| self.libraries[i].kind == kind).collect();
+        // Its own box with its chevron (YA! Design's tool options), with "+" before the chevron:
+        // a new YA! Font library, or a folder.
+        let clicked = crate::finder::section_box(ui, &pal, title, open, |ui| {
             let (r, resp) = ui.allocate_exact_size(Vec2::splat(20.0), Sense::click());
             let hot = resp.hovered();
             if hot {
                 ui.painter().rect_filled(r, 5.0, pal.hover);
             }
-            let col = if hot { pal.accent } else { crate::finder::title_ink(&pal) };
+            let col = if hot { pal.accent } else { pal.muted };
             if !oslook::symbol(ui, "plus", r.center(), 11.0, col) {
                 let c = r.center();
                 let st = Stroke::new(1.6_f32, col);
@@ -38,19 +42,7 @@ impl App {
             if resp.on_hover_text(plus_tip).clicked() {
                 add = true;
             }
-        });
-        if add {
-            self.new_lib = Some(if kind == LibKind::Fcl { NewLib::library() } else { NewLib::new(String::new()) });
-        } else if clicked {
-            self.toggle_folded(key);
-        }
-        if !open {
-            ui.add_space(2.0);
-            return;
-        }
-        let mut menu_action: Option<crate::menus::MenuAction> = None;
-        let mut native_menu: Option<(usize, Option<usize>)> = None;
-        let indices: Vec<usize> = (0..self.libraries.len()).filter(|&i| self.libraries[i].kind == kind).collect();
+        }, |ui| {
         for i in indices {
             let view = View::Lib(i);
             let count = self.count(view);
@@ -144,6 +136,12 @@ impl App {
                 }
             }
         }
+        });
+        if add {
+            self.new_lib = Some(if kind == LibKind::Fcl { NewLib::library() } else { NewLib::new(String::new()) });
+        } else if clicked {
+            self.toggle_folded(key);
+        }
         if let Some((lib, set)) = native_menu {
             let (items, acts) = self.library_menu_native(lib, set);
             self.open_native_menu(items, acts);
@@ -151,7 +149,6 @@ impl App {
         if let Some(a) = menu_action {
             self.run_menu_action(a);
         }
-        ui.add_space(12.0);
     }
 
     /// The New Library window, in two forms: a new YA! Font library (a name, and fonts to put in

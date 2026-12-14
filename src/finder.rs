@@ -1,8 +1,8 @@
-//! The sidebar drawn the way Finder draws its own on macOS 26: a floating card with rounded corners
-//! inset from the window, section titles in small grey bold type (their fold chevron shows at the
-//! right only under the pointer), rows with icons tinted in the accent colour, the name in the
-//! label colour and a soft grey rounded selection. Every row of the sidebar (library, sources,
-//! smart lists, libraries, folders and their lists) goes through here, so they all look alike.
+//! The sidebar: a floating card with rounded corners inset from the window, each group in its own
+//! box with its name and a fold chevron (YA! Design's tool options), and Finder's rows: icons
+//! tinted in the accent colour, the name in the label colour and a soft grey rounded selection.
+//! Every row of the sidebar (library, sources, smart lists, libraries, folders and their lists)
+//! goes through here, so they all look alike.
 //!
 //! Sizes follow the sidebar size chosen in System Settings › Appearance, as Finder's do
 //! (NSTableViewDefaultSizeMode: small, medium, large): the text is written by the system's own text
@@ -18,16 +18,12 @@ pub const CARD_RADIUS: u8 = 12;
 pub const CARD_INSET: i8 = 10;
 /// Room inside the card on either side of the rows.
 pub const CARD_PAD: f32 = 8.0;
-/// NSFontWeightBold: the weight of an outline view's group rows (Finder's section titles).
-pub const TITLE_WEIGHT: f32 = 0.4;
 
 /// The sidebar's sizes for one system sidebar size.
 #[derive(Clone, Copy, Debug)]
 pub struct Metrics {
     /// Names (Finder: 11, 13 or 15 points for small, medium, large).
     pub label: f32,
-    /// Section titles.
-    pub title: f32,
     /// Counts at the right.
     pub count: f32,
     /// Row height.
@@ -47,12 +43,12 @@ impl Metrics {
 
 /// The sizes for the system's sidebar size now (estimated from Finder's look at each size).
 pub fn metrics() -> Metrics {
-    let (label, title, row_h) = match crate::oslook::sidebar_size_mode() {
+    let (label, count, row_h) = match crate::oslook::sidebar_size_mode() {
         1 => (11.0, 10.0, 24.0),
         3 => (15.0, 12.0, 32.0),
         _ => (13.0, 11.0, 28.0),
     };
-    Metrics { label, title, count: title, row_h, icon_box: (label * 1.5_f32).round() }
+    Metrics { label, count, row_h, icon_box: (label * 1.5_f32).round() }
 }
 
 /// The cards' fill, the YA! family's: a shade lighter than the window's bar in the dark look,
@@ -102,32 +98,34 @@ pub fn paint_card(ui: &Ui, rect: Rect, pal: &Pal) {
     p.rect_stroke(rect, CornerRadius::same(CARD_RADIUS), Stroke::new(1.0, edge), egui::StrokeKind::Inside);
 }
 
-/// A section title ("Biblioteca", "Orígenes"…). Clicking it folds the section; its chevron shows
-/// at the right while the pointer is over the title, as in Finder. `extra` adds controls at the
-/// right (such as "+"), before the chevron. Returns whether the title was clicked.
-pub fn section_header(ui: &mut Ui, pal: &Pal, title: &str, open: bool, extra: impl FnOnce(&mut Ui)) -> bool {
-    let m = metrics();
-    let w = ui.available_width();
-    ui.add_space(m.title * 0.4);
-    let (r, resp) = ui.allocate_exact_size(Vec2::new(w, (m.title * 2.2).round()), Sense::click());
-    let ink = title_ink(pal);
-    let font = FontId::proportional(m.title);
-    let title = &sentence_case(title);
-    let at = Pos2::new(r.left() + 8.0, r.center().y + 1.0);
-    text(ui, at, Align2::LEFT_CENTER, title, m.title, TITLE_WEIGHT, ink, &font);
-    let hot = ui.rect_contains_pointer(r);
-    let chevron = Pos2::new(r.right() - 12.0, r.center().y + 1.0);
-    if hot || !open {
-        let name = if open { "chevron.down" } else { "chevron.right" };
-        let col = if hot { pal.muted } else { ink.gamma_multiply(0.7) };
-        if crate::oslook::symbol_for_text(ui, name, chevron, m.title * 0.85, col).is_none() {
-            crate::oslook::disclosure(ui, chevron, open, col);
+/// The weight of a box's title (NSFontWeightSemibold), as YA! Design writes its option groups.
+const BOX_TITLE_WEIGHT: f32 = 0.3;
+
+/// A group of the sidebar in its own box, as YA! Design shows its tool options: a rounded box a
+/// shade lighter than the sidebar with a hairline edge, its name at the top and the chevron at the
+/// right (pointing down while open, right when folded); a click on the name's row folds it or opens
+/// it, and its rows show inside the box while it is open. `extra` puts controls before the chevron
+/// (the "+" of Libraries and Folders). Returns whether the name's row was clicked.
+pub fn section_box(ui: &mut Ui, pal: &Pal, title: &str, open: bool, extra: impl FnOnce(&mut Ui), add: impl FnOnce(&mut Ui)) -> bool {
+    let mut clicked = false;
+    ui.add_space(3.0);
+    crate::family::section_frame(pal).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 18.0), Sense::click());
+        let title = sentence_case(title);
+        text(ui, r.left_center(), Align2::LEFT_CENTER, &title, 12.0, BOX_TITLE_WEIGHT, pal.ink, &FontId::proportional(12.0));
+        let dir = if open { crate::family::Dir::Down } else { crate::family::Dir::Right };
+        crate::family::chevron(ui.painter(), Pos2::new(r.right() - 6.0, r.center().y), 8.0, dir, if resp.hovered() { pal.ink } else { pal.muted });
+        let extra_rect = Rect::from_min_max(r.min, Pos2::new(r.right() - 16.0, r.max.y));
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(extra_rect).layout(egui::Layout::right_to_left(egui::Align::Center)));
+        extra(&mut child);
+        clicked = resp.clicked();
+        if open {
+            ui.add_space(5.0);
+            add(ui);
         }
-    }
-    let extra_rect = Rect::from_min_max(r.min, Pos2::new(r.right() - 24.0, r.max.y));
-    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(extra_rect).layout(egui::Layout::right_to_left(egui::Align::Center)));
-    extra(&mut child);
-    resp.clicked()
+    });
+    clicked
 }
 
 /// A row's picture.

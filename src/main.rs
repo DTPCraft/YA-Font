@@ -1576,16 +1576,11 @@ impl App {
             ));
         }
         for (n, (title, items)) in sections.into_iter().enumerate() {
-            // Finder's section title: grey, folds the section away, chevron at the right on hover.
+            // Each group in its own box with its chevron, as YA! Design shows its tool options: the
+            // name's row folds the box away or opens it again (remembered between runs).
             let key = ["library", "sources", "smart"].get(n).copied().unwrap_or("other");
             let open = !self.folded.contains(key);
-            if finder::section_header(ui, &pal, title, open, |_| {}) {
-                self.toggle_folded(key);
-            }
-            if !open {
-                ui.add_space(2.0);
-                continue;
-            }
+            let clicked = finder::section_box(ui, &pal, title, open, |_| {}, |ui| {
             for (view, label) in items {
                 let count = self.count(view);
                 let sel = self.view == view;
@@ -1640,7 +1635,10 @@ impl App {
                     }
                 }
             }
-            ui.add_space(8.0);
+            });
+            if clicked {
+                self.toggle_folded(key);
+            }
         }
         self.sidebar_libraries(ui);
     }

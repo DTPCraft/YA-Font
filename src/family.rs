@@ -21,10 +21,11 @@ pub fn top_lead() -> f32 {
 /// Height of a capsule in the top bar.
 pub const CAPSULE_H: f32 = 26.0;
 
-/// Which way a chevron points (the top bar's panels button points down).
+/// Which way a chevron points (down: open or a menu; right: folded).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Dir {
     Down,
+    Right,
 }
 
 /// The host system's chevron: thin and round-capped on macOS, lighter on Windows, heavier on
@@ -40,6 +41,7 @@ pub fn chevron(p: &egui::Painter, c: Pos2, size: f32, dir: Dir, color: Color32) 
     let (half, d) = (size / 2.0, size * depth / 2.0);
     let pts = match dir {
         Dir::Down => [c + Vec2::new(-half, -d), c + Vec2::new(0.0, d), c + Vec2::new(half, -d)],
+        Dir::Right => [c + Vec2::new(-d, -half), c + Vec2::new(d, 0.0), c + Vec2::new(-d, half)],
     };
     let s = Stroke::new(stroke * (size / 9.0).clamp(0.55, 1.4), color);
     p.add(egui::Shape::line(pts.to_vec(), s));
@@ -78,6 +80,14 @@ pub fn capsule_divider(p: &egui::Painter, x: f32, r: Rect, pal: &Pal) {
 /// The fill of an item under the pointer inside a capsule.
 pub fn capsule_hover(p: &egui::Painter, r: Rect, pal: &Pal) {
     p.rect_filled(r, CornerRadius::same((r.height() / 2.0).round() as u8), pal.hover);
+}
+
+/// The box every group of a panel is drawn in (YA! Design's tool options, YA! Box's inspector): a
+/// shade lighter than the panel's card, a hairline edge, corners of 10 pt.
+pub fn section_frame(pal: &Pal) -> egui::Frame {
+    let fill = if pal.dark { Color32::from_white_alpha(9) } else { Color32::from_black_alpha(9) };
+    let edge = if pal.dark { Color32::from_white_alpha(14) } else { Color32::from_black_alpha(14) };
+    egui::Frame::NONE.fill(fill).stroke(Stroke::new(1.0, edge)).corner_radius(10).inner_margin(egui::Margin { left: 10, right: 10, top: 8, bottom: 9 })
 }
 
 /// Tiles and groups set inside a card (the font grid's squares): a shade apart from the card and a
