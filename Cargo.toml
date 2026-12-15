@@ -55,6 +55,13 @@ winresource = "0.1"
 
 [profile.dev]
 opt-level = 2
+# Line numbers only (a crash still names the file and line): full debug information made the
+# build folder several gigabytes.
+debug = "line-tables-only"
+
+# The libraries YA! Font uses carry no debug information at all in everyday builds.
+[profile.dev.package."*"]
+debug = false
 
 # Binaries to hand out: fully optimised, smaller, without debug symbols.
 [profile.release]
