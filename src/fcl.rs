@@ -638,6 +638,23 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// The file that tells Linux what a .yfl is (packaging/linux/yafont-library.xml) is well-formed
+    /// XML: a comment holding two hyphens in a row made the system refuse it whole (2026-12-30),
+    /// so .yfl files showed as plain ZIP archives. It names both extensions.
+    #[test]
+    fn the_linux_file_type_is_valid() {
+        let xml = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("packaging/linux/yafont-library.xml")).unwrap();
+        let mut rest = xml.as_str();
+        while let Some(start) = rest.find("<!--") {
+            let after = &rest[start + 4..];
+            let end = after.find("-->").expect("a comment that ends");
+            assert!(!after[..end].contains("--"), "two hyphens in a row in a comment: the system refuses the file");
+            rest = &after[end + 3..];
+        }
+        assert!(xml.contains("<glob pattern=\"*.yfl\"") && xml.contains("<glob pattern=\"*.fcl\""));
+        assert!(xml.contains("type=\"application/x-yafont-library\""));
+    }
+
     #[cfg(target_os = "macos")]
     #[test]
     fn share_sets_access_list() {

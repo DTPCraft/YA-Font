@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- YA! Font libraries: the .yfl files (one file with the library's fonts inside, a ZIP archive),
-     and the earlier .fcl ones. Install with
-     xdg-mime install packaging/linux/yafont-library.xml
-     xdg-icon-resource install --size 256 assets/icons/png/yafont-library-256.png application-x-yafont-library -->
+     and the earlier .fcl ones. The .deb installs this file in /usr/share/mime/packages and its
+     icons as application-x-yafont-library in the hicolor theme; by hand, xdg-mime install with
+     this file and xdg-icon-resource install with a 256 pixel PNG of the library icon do the same.
+     No two hyphens in a row may appear in an XML comment: the system would refuse the whole file. -->
 <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
   <mime-type type="application/x-yafont-library">
     <comment>YA! Font Library</comment>

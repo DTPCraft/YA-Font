@@ -31,6 +31,9 @@ check "sus iconos, en todos los tamaños y escalables" "[ -f /usr/share/icons/hi
 # (GitHub's), which calls a .yfl a ZIP archive.
 if command -v update-mime-database >/dev/null 2>&1; then
   check "un archivo .yfl es una biblioteca de YA! Font, no una carpeta" "grep -q '^[0-9]*:application/x-yafont-library:\*\.yfl' /usr/share/mime/globs2 && [ -f /usr/share/mime/application/x-yafont-library.xml ]"
+  # When it isn't there, what the database's builder says about the file (a file it can't read
+  # is left out without a word otherwise).
+  grep -q 'application/x-yafont-library' /usr/share/mime/globs2 || update-mime-database /usr/share/mime 2>&1 | head -n 5 | sed 's/^/    /' || true
 fi
 VERSION_TEXT="$(yafont --version 2>/dev/null || true)"
 check "arranca: ${VERSION_TEXT:-no}" "[ -n \"\$VERSION_TEXT\" ]"
