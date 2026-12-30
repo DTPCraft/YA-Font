@@ -41,20 +41,32 @@ cp assets/icons/yafont.icns "$BUNDLE/Contents/Resources/AppIcon.icns"
 cp assets/icons/yafont.icns "$BUNDLE/Contents/Resources/yafont.icns"
 cp assets/icons/yafont-library.icns "$BUNDLE/Contents/Resources/yafont-library.icns"
 # The layered icon (assets/icons/YAFont.icon, as YA! Design's): from it macOS 26 makes the icon's
-# dark, tinted and clear looks by itself. Compiled by Xcode's actool into Assets.car; older systems
-# (and a Mac without Xcode's tools) use AppIcon.icns above.
-if xcrun --find actool >/dev/null 2>&1; then
-  ACT="$WORK/actool"
-  mkdir -p "$ACT"
-  if xcrun actool --compile "$ACT" --platform macosx --minimum-deployment-target 10.15 --app-icon YAFont \
-      --output-partial-info-plist "$ACT/partial.plist" assets/icons/YAFont.icon >"$ACT/actool.log" 2>&1 && [ -f "$ACT/Assets.car" ]; then
-    cp "$ACT/Assets.car" "$BUNDLE/Contents/Resources/Assets.car"
-    # The system reads the layered icon by its name in Assets.car.
-    /usr/libexec/PlistBuddy -c "Set :CFBundleIconName YAFont" "$BUNDLE/Contents/Info.plist"
-    echo "Icono por capas: claro, oscuro, tintado y transparente (macOS 26)."
-  else
-    echo "actool no pudo compilar el icono por capas; queda el .icns ($(tail -n 1 "$ACT/actool.log"))."
+# dark, tinted and clear looks by itself. Compiled by Xcode 26's actool into Assets.car (an earlier
+# Xcode doesn't know .icon files: GitHub's macOS 15 Macs have one as their default and Xcode 26
+# beside it, so that one is tried too); older systems, and a Mac without Xcode 26, use
+# AppIcon.icns above.
+ACT="$WORK/actool"
+mkdir -p "$ACT"
+LAYERED=0
+for DEV in "" /Applications/Xcode_26*.app/Contents/Developer /Applications/Xcode-26*.app/Contents/Developer; do
+  if [ -n "$DEV" ]; then
+    [ -d "$DEV" ] || continue
+    export DEVELOPER_DIR="$DEV"
   fi
+  if xcrun --find actool >/dev/null 2>&1 && xcrun actool --compile "$ACT" --platform macosx --minimum-deployment-target 10.15 --app-icon YAFont \
+      --output-partial-info-plist "$ACT/partial.plist" assets/icons/YAFont.icon >"$ACT/actool.log" 2>&1 && [ -f "$ACT/Assets.car" ]; then
+    LAYERED=1
+  fi
+  unset DEVELOPER_DIR
+  [ "$LAYERED" = 1 ] && break
+done
+if [ "$LAYERED" = 1 ]; then
+  cp "$ACT/Assets.car" "$BUNDLE/Contents/Resources/Assets.car"
+  # The system reads the layered icon by its name in Assets.car.
+  /usr/libexec/PlistBuddy -c "Set :CFBundleIconName YAFont" "$BUNDLE/Contents/Info.plist"
+  echo "Icono por capas: claro, oscuro, tintado y transparente (macOS 26)."
+else
+  echo "Ningún actool pudo compilar el icono por capas; queda el .icns ($(tail -n 1 "$ACT/actool.log" 2>/dev/null))."
 fi
 plutil -lint "$BUNDLE/Contents/Info.plist" >/dev/null
 # One .lproj folder for each language YA! Font speaks (CFBundleLocalizations): macOS gives its own

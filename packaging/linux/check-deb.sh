@@ -25,10 +25,12 @@ check "«yafont» abre ese programa" "[ \"\$(readlink -f /usr/bin/yafont)\" = '$
 check "está en el menú de aplicaciones, con su icono" "[ -f /usr/share/applications/yafont.desktop ] && [ -f /usr/share/icons/hicolor/256x256/apps/yafont.png ]"
 check "las bibliotecas .yfl tienen su tipo de archivo" "[ -f /usr/share/mime/packages/yafont-library.xml ] && grep -q '\*\.yfl' /usr/share/mime/packages/yafont-library.xml"
 check "sus iconos, en todos los tamaños y escalables" "[ -f /usr/share/icons/hicolor/22x22/mimetypes/application-x-yafont-library.png ] && [ -f /usr/share/icons/hicolor/scalable/mimetypes/application-x-yafont-library.svg ] && [ -f /usr/share/icons/hicolor/scalable/apps/yafont.svg ]"
-if command -v update-mime-database >/dev/null 2>&1 && command -v xdg-mime >/dev/null 2>&1; then
-  printf 'PK\003\004' > /tmp/yafont-check.yfl
-  check "un archivo .yfl es una biblioteca de YA! Font, no una carpeta" "[ \"\$(xdg-mime query filetype /tmp/yafont-check.yfl 2>/dev/null)\" = application/x-yafont-library ]"
-  rm -f /tmp/yafont-check.yfl
+# The system's file types (the freedesktop database the file managers read, rebuilt by the
+# package's postinst) name every *.yfl file YA! Font's library: a file, not a folder. Read from the
+# database itself: `xdg-mime query filetype` asks `file` instead on a computer without a desktop
+# (GitHub's), which calls a .yfl a ZIP archive.
+if command -v update-mime-database >/dev/null 2>&1; then
+  check "un archivo .yfl es una biblioteca de YA! Font, no una carpeta" "grep -q '^[0-9]*:application/x-yafont-library:\*\.yfl' /usr/share/mime/globs2 && [ -f /usr/share/mime/application/x-yafont-library.xml ]"
 fi
 VERSION_TEXT="$(yafont --version 2>/dev/null || true)"
 check "arranca: ${VERSION_TEXT:-no}" "[ -n \"\$VERSION_TEXT\" ]"

@@ -51,20 +51,32 @@ for spec in "64 LibraryIcon@2x.png" "96 LibraryIcon@3x.png" "640 LibraryIcon-320
   sips -z "$1" "$1" assets/icons/png/yafont-library-1024.png --out "$BUNDLE/$2" >/dev/null
 done
 # The layered icon (assets/icons/YAFont.icon): iOS and iPadOS 26 make its dark, tinted and clear
-# looks from it, as macOS does. Compiled by Xcode's actool into Assets.car when it is there.
-if xcrun --find actool >/dev/null 2>&1; then
-  ACT="$STAGE/actool"
-  mkdir -p "$ACT"
-  if xcrun actool --compile "$ACT" --platform iphoneos --minimum-deployment-target 15.0 --app-icon YAFont \
-      --target-device iphone --target-device ipad --output-partial-info-plist "$ACT/partial.plist" assets/icons/YAFont.icon >"$ACT/actool.log" 2>&1 && [ -f "$ACT/Assets.car" ]; then
-    cp "$ACT/Assets.car" "$BUNDLE/Assets.car"
-    for key in CFBundleIcons CFBundleIcons~ipad; do
-      /usr/libexec/PlistBuddy -c "Set :$key:CFBundlePrimaryIcon:CFBundleIconName YAFont" "$BUNDLE/Info.plist" 2>/dev/null || true
-    done
-    echo "Icono por capas: claro, oscuro y tintado (iPadOS 26)."
-  else
-    echo "actool no pudo compilar el icono por capas; quedan los PNG ($(tail -n 1 "$ACT/actool.log"))."
+# looks from it, as macOS does. Compiled by Xcode 26's actool into Assets.car (the default Xcode,
+# else an Xcode 26 beside it, as on GitHub's macOS 15 Macs); without one, the PNGs above.
+ACT="$STAGE/actool"
+mkdir -p "$ACT"
+LAYERED=0
+for DEV in "" /Applications/Xcode_26*.app/Contents/Developer /Applications/Xcode-26*.app/Contents/Developer; do
+  if [ -n "$DEV" ]; then
+    [ -d "$DEV" ] || continue
+    DEVELOPER_DIR="$DEV"
+    export DEVELOPER_DIR
   fi
+  if xcrun --find actool >/dev/null 2>&1 && xcrun actool --compile "$ACT" --platform iphoneos --minimum-deployment-target 15.0 --app-icon YAFont \
+      --target-device iphone --target-device ipad --output-partial-info-plist "$ACT/partial.plist" assets/icons/YAFont.icon >"$ACT/actool.log" 2>&1 && [ -f "$ACT/Assets.car" ]; then
+    LAYERED=1
+  fi
+  unset DEVELOPER_DIR
+  [ "$LAYERED" = 1 ] && break
+done
+if [ "$LAYERED" = 1 ]; then
+  cp "$ACT/Assets.car" "$BUNDLE/Assets.car"
+  for key in CFBundleIcons CFBundleIcons~ipad; do
+    /usr/libexec/PlistBuddy -c "Set :$key:CFBundlePrimaryIcon:CFBundleIconName YAFont" "$BUNDLE/Info.plist" 2>/dev/null || true
+  done
+  echo "Icono por capas: claro, oscuro y tintado (iPadOS 26)."
+else
+  echo "Ningún actool pudo compilar el icono por capas; quedan los PNG ($(tail -n 1 "$ACT/actool.log" 2>/dev/null))."
 fi
 
 # The font profile (Settings › Profile downloaded), as earlier builds made it.

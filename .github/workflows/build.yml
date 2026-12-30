@@ -29,9 +29,12 @@ env:
 jobs:
   macos:
     name: macOS (Apple Silicon e Intel) · .dmg
-    # macos-latest: always a current Apple Silicon Mac (GitHub retires old macOS versions), which
-    # also builds the Intel half.
-    runs-on: macos-latest
+    # macOS 15 on Apple Silicon (it also builds the Intel half). Not macos-latest: while GitHub
+    # moves that label to its newest macOS, which it has few of («Due to capacity constraints, jobs
+    # targeting macOS arm64 runners may experience longer queue times»), the jobs asking for it
+    # waited 40 to 100 minutes and on 2026-12-30 were given up («The job was not acquired by Runner
+    # of type hosted even after multiple attempts»). When GitHub retires macOS 15, use the next one.
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
@@ -168,7 +171,8 @@ jobs:
 
   ipados:
     name: iPad y iPhone · .ipa
-    runs-on: macos-latest
+    # macOS 15, for the same reason as the Mac's job.
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
