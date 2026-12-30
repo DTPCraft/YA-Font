@@ -362,7 +362,7 @@ fn tool_list() -> Vec<Value> {
         json!({"name": "list_active_fonts", "description": "The fonts YA! Font has turned on now (apart from the system's own, which are always on): kept on, on until YA! Font quits, or on for a design app. Pages with limit and offset.",
             "inputSchema": {"type": "object", "properties": {
                 "limit": {"type": "integer", "minimum": 1, "maximum": 200}, "offset": {"type": "integer", "minimum": 0}}, "additionalProperties": false}}),
-        json!({"name": "list_libraries", "description": "The person's YA! Font libraries (.fcl) and folders, with their lists and how many families each holds.",
+        json!({"name": "list_libraries", "description": "The person's YA! Font libraries (.yfl files) and folders, with their lists and how many families each holds.",
             "inputSchema": {"type": "object", "properties": {}, "additionalProperties": false}}),
         json!({"name": "list_apps", "description": "The design and office apps YA! Font works with on this computer, which are open, and the one apply_font_to_selection uses now (the last one in front).",
             "inputSchema": {"type": "object", "properties": {}, "additionalProperties": false}}),

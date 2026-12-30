@@ -41,7 +41,8 @@ echo "NDK: $ANDROID_NDK_ROOT"
 rustup target add aarch64-linux-android x86_64-linux-android
 command -v cargo-apk >/dev/null 2>&1 || cargo install cargo-apk
 
-VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
+# The version and build (Cargo.toml and BUILD.txt), as YA! Font's About window shows them.
+. packaging/version.sh
 if [ -z "${CARGO_APK_RELEASE_KEYSTORE:-}" ]; then
   KS="$HOME/.android/debug.keystore"
   if [ ! -f "$KS" ]; then
@@ -55,8 +56,8 @@ fi
 command -v keytool >/dev/null 2>&1 || [ -f "$CARGO_APK_RELEASE_KEYSTORE" ] || { echo "Falta Java (keytool) para firmar el .apk."; exit 1; }
 (cd android && cargo apk build --release)
 mkdir -p target/dist
-cp android/target/release/apk/YAFont.apk "target/dist/YA-Font-$VERSION-Android.apk"
+cp android/target/release/apk/YAFont.apk "target/dist/YA-Font-$TAG-Android.apk"
 echo ""
-echo "Listo: target/dist/YA-Font-$VERSION-Android.apk"
+echo "Listo: target/dist/YA-Font-$TAG-Android.apk"
 echo "Para instalarlo en un teléfono conectado por USB (con depuración USB activada):"
-echo "  $ANDROID_HOME/platform-tools/adb install -r target/dist/YA-Font-$VERSION-Android.apk"
+echo "  $ANDROID_HOME/platform-tools/adb install -r target/dist/YA-Font-$TAG-Android.apk"

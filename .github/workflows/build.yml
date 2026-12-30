@@ -8,8 +8,9 @@ name: Compilar
 #   Android  YA-Font-<versión>-Android.apk          ARM64 and x64
 #   iPadOS   YA-Font-<versión>-iPadOS.ipa           iPad and iPhone (ARM64)
 # Each installer is also tried: installed, checked that it chose the program of the computer's
-# processor and that YA! Font starts, then removed. A tag like v0.2.0 also publishes the
-# installers as a GitHub release, with SHA256SUMS.txt.
+# processor and that YA! Font starts, then removed. A tag like v1.0-A20261229-1 also publishes the
+# installers as a GitHub release, with SHA256SUMS.txt. Every installer and YA! Font's About window
+# take the version and build from Cargo.toml and BUILD.txt, as on the person's computer.
 
 on:
   push:

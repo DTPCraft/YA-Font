@@ -2,7 +2,7 @@
 # YA! Font for Linux (Debian, Ubuntu, Linux Mint, Pop!_OS, Raspberry Pi OS 64-bit…): one .deb for
 # 64-bit PCs (amd64) and ARM computers (arm64). It carries both programs; when it's installed it
 # sees which one the computer needs, keeps that one, removes the other and adds YA! Font to the
-# applications menu, with its icon and the .fcl library file type: target/dist/yafont_<version>_all.deb.
+# applications menu, with its icon and the .yfl library file type: target/dist/yafont_<version>_all.deb.
 #
 #   packaging/linux/build-deb.sh             builds both programs first
 #   packaging/linux/build-deb.sh --no-build  uses the ones already built
@@ -18,7 +18,8 @@
 set -euo pipefail
 APP="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$APP"
-VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
+# The version and build (Cargo.toml and BUILD.txt), as YA! Font's About window shows them.
+. packaging/version.sh
 X64=target/x86_64-unknown-linux-gnu/release/YAFont
 ARM=target/aarch64-unknown-linux-gnu/release/YAFont
 
@@ -69,12 +70,17 @@ install -m 755 "$X64" "$ROOT/usr/lib/yafont/amd64/YAFont"
 install -m 755 "$ARM" "$ROOT/usr/lib/yafont/arm64/YAFont"
 install -m 644 packaging/linux/yafont.desktop "$ROOT/usr/share/applications/yafont.desktop"
 install -m 644 packaging/linux/yafont-library.xml "$ROOT/usr/share/mime/packages/yafont-library.xml"
-# The icons at every size of the icon theme (app and .fcl libraries), as YA! Font draws them.
-for n in 16 32 48 64 128 256 512; do
+# The icons at every size of the icon theme (every view of the file managers and menus: lists,
+# small to huge icons), for the app and its .yfl libraries, as YA! Font draws them; and the
+# drawings themselves (scalable) for any other size.
+for n in 16 22 24 32 48 64 96 128 256 512; do
   mkdir -p "$ROOT/usr/share/icons/hicolor/${n}x${n}/apps" "$ROOT/usr/share/icons/hicolor/${n}x${n}/mimetypes"
   install -m 644 "assets/icons/png/yafont-$n.png" "$ROOT/usr/share/icons/hicolor/${n}x${n}/apps/yafont.png"
   install -m 644 "assets/icons/png/yafont-library-$n.png" "$ROOT/usr/share/icons/hicolor/${n}x${n}/mimetypes/application-x-yafont-library.png"
 done
+mkdir -p "$ROOT/usr/share/icons/hicolor/scalable/apps" "$ROOT/usr/share/icons/hicolor/scalable/mimetypes"
+install -m 644 assets/icons/yafont.svg "$ROOT/usr/share/icons/hicolor/scalable/apps/yafont.svg"
+install -m 644 assets/icons/yafont-library.svg "$ROOT/usr/share/icons/hicolor/scalable/mimetypes/application-x-yafont-library.svg"
 cat > "$ROOT/usr/share/doc/yafont/copyright" <<'COPYRIGHT'
 YA! Font
 COPYRIGHT
@@ -82,7 +88,7 @@ COPYRIGHT
 SIZE_KB="$(du -sk "$ROOT/usr" | cut -f1)"
 cat > "$ROOT/DEBIAN/control" <<CONTROL
 Package: yafont
-Version: $VERSION
+Version: $SHORT~$BUILD
 Section: graphics
 Priority: optional
 Architecture: all
@@ -93,7 +99,7 @@ Conflicts: fontcraft
 Replaces: fontcraft
 Maintainer: YA! Font <packaging@yafont.invalid>
 Description: Explora, previsualiza, imprime y activa fuentes
- YA! Font reúne las fuentes del equipo, bibliotecas (.fcl), carpetas, listas
+ YA! Font reúne las fuentes del equipo, bibliotecas (.yfl), carpetas, listas
  inteligentes y Google Fonts, y activa fuentes para las apps de diseño. Este
  paquete sirve para equipos amd64 y arm64: al instalarse conserva solo el
  programa del procesador del equipo.
@@ -147,7 +153,7 @@ exit 0
 POSTRM
 chmod 755 "$ROOT/DEBIAN/preinst" "$ROOT/DEBIAN/postinst" "$ROOT/DEBIAN/postrm"
 
-DEB="$APP/target/dist/yafont_${VERSION}_all.deb"
+DEB="$APP/target/dist/yafont_${TAG}_all.deb"
 rm -f "$DEB"
 dpkg-deb --build --root-owner-group "$ROOT" "$DEB" >/dev/null
 echo "Listo: $DEB ($(du -h "$DEB" | cut -f1)); pide glibc $GLIBC o posterior."

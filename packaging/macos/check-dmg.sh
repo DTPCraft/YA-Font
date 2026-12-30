@@ -10,6 +10,8 @@
 # GitHub build) the image itself must open.
 set -euo pipefail
 APP="$(cd "$(dirname "$0")/../.." && pwd)"
+cd "$APP"
+. packaging/version.sh
 DMG="${1:-$(ls -t "$APP"/target/dist/YA-Font-*-macOS.dmg | head -n 1)}"
 MNT="$APP/target/dist/macos/mnt"
 mkdir -p "$MNT"
@@ -34,6 +36,12 @@ check "el programa se puede ejecutar" "[ -x '$BIN' ]"
 check "lleva Apple Silicon e Intel ($(lipo -archs "$BIN" 2>/dev/null))" "lipo -archs '$BIN' | grep -q arm64 && lipo -archs '$BIN' | grep -q x86_64"
 check "la firma es válida" "codesign --verify --strict '$BUNDLE' 2>/dev/null"
 check "$("$BIN" --version 2>/dev/null) arranca en este Mac ($(uname -m))" "'$BIN' --version 2>/dev/null | grep -q '^YA! Font '"
-check "los iconos están (app y bibliotecas .fcl)" "[ -s '$BUNDLE/Contents/Resources/AppIcon.icns' ] && [ -s '$BUNDLE/Contents/Resources/yafont-library.icns' ]"
+check "versión $SHORT y Build $BUILD (BUILD.txt), también en el Info.plist" "'$BIN' --version 2>/dev/null | grep -qF '$SHORT (Build $BUILD)' && [ \"\$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' '$BUNDLE/Contents/Info.plist')\" = '$SHORT' ] && [ \"\$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' '$BUNDLE/Contents/Info.plist')\" = '$BUILD_NUMBER' ]"
+check "los iconos están (app y bibliotecas)" "[ -s '$BUNDLE/Contents/Resources/AppIcon.icns' ] && [ -s '$BUNDLE/Contents/Resources/yafont-library.icns' ]"
+check "las bibliotecas .yfl son de YA! Font" "/usr/libexec/PlistBuddy -c 'Print :UTExportedTypeDeclarations:0:UTTypeTagSpecification:public.filename-extension:0' '$BUNDLE/Contents/Info.plist' | grep -qx yfl"
+# Xcode's actool: named in the Info.plist, with its dark look inside.
+if [ -f "$BUNDLE/Contents/Resources/Assets.car" ]; then
+  check "icono por capas con su versión oscura" "/usr/libexec/PlistBuddy -c 'Print :CFBundleIconName' '$BUNDLE/Contents/Info.plist' | grep -q YAFont && assetutil --info '$BUNDLE/Contents/Resources/Assets.car' | grep -q NSAppearanceNameDarkAqua"
+fi
 check "el acceso a Aplicaciones apunta a /Applications" "[ \"\$(readlink '$ROOT/Aplicaciones')\" = /Applications ]"
 if [ "$ok" = 1 ]; then echo "Todo bien."; else echo "Hay problemas."; exit 1; fi

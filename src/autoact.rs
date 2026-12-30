@@ -2587,6 +2587,24 @@ impl App {
         self.autoact.records.retain(|r| !r.files.is_empty());
     }
 
+    /// A library moved to another place (an earlier .fcl folder written as a .yfl file): the fonts
+    /// on for apps' documents from it are switched off at their old place and follow it. Returns
+    /// their new places, to switch on again once the fonts are read from there.
+    pub(crate) fn auto_follow_library(&mut self, old: &std::path::Path, new: &std::path::Path) -> Vec<PathBuf> {
+        let mut moved = Vec::new();
+        for r in self.autoact.records.iter_mut() {
+            for f in r.files.iter_mut() {
+                if let Ok(rel) = f.strip_prefix(old) {
+                    let to = new.join(rel);
+                    crate::activate::set(f, false);
+                    *f = to.clone();
+                    moved.push(to);
+                }
+            }
+        }
+        moved
+    }
+
     /// Gives the watcher the current list of apps (key, path, documents, process names).
     fn autoact_share_apps(&mut self) {
         *self.autoact.shared_apps.lock().unwrap() =

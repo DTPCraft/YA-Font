@@ -1,5 +1,5 @@
-//! Looking at a folder (or a YA! Font .fcl library) before it is added: its subfolders and the
-//! fonts in each.
+//! Looking at a folder (or a YA! Font library, a .yfl file or an earlier .fcl folder) before it is
+//! added: its subfolders and the fonts in each.
 //!
 //! Rules:
 //! - a folder's subfolders become nested lists, each named after its own folder (last part of the
@@ -40,8 +40,12 @@ fn is_font(p: &Path) -> bool {
     )
 }
 
-/// Every file under `dir`, in name order.
+/// Every file under `dir`, in name order (in a library file, the fonts inside it).
 fn walk_sorted(dir: &Path, out: &mut Vec<PathBuf>) {
+    if crate::yfl::is_yfl(dir) {
+        out.extend(crate::yfl::list(dir));
+        return;
+    }
     let Ok(rd) = std::fs::read_dir(dir) else { return };
     let mut entries: Vec<PathBuf> = rd.flatten().map(|e| e.path()).collect();
     entries.sort_by_key(|p| p.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default());
@@ -60,8 +64,7 @@ fn walk_sorted(dir: &Path, out: &mut Vec<PathBuf>) {
 /// A font's full name ("Founders Grotesk Bold"), or its file name if it has none.
 fn font_name(path: &Path) -> String {
     let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
-    let Ok(f) = std::fs::File::open(path) else { return stem };
-    let Ok(map) = (unsafe { memmap2::Mmap::map(&f) }) else { return stem };
+    let Ok(map) = crate::yfl::map(path) else { return stem };
     let Ok(face) = ttf_parser::Face::parse(&map, 0) else { return stem };
     let mut fallback = None;
     for n in face.names() {
@@ -77,7 +80,7 @@ fn font_name(path: &Path) -> String {
     fallback.unwrap_or(stem)
 }
 
-/// A library's name from its folder: "Clients.fcl" becomes "Clients".
+/// A library's name from its file or folder: "Clients.yfl" (or "Clients.fcl") becomes "Clients".
 pub fn library_name(path: &Path) -> String {
     let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("Library");
     match name.rsplit_once('.') {

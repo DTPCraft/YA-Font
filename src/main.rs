@@ -36,7 +36,10 @@ mod i18n_extra9;
 mod i18n_extra10;
 mod i18n_extra11;
 mod i18n_extra12;
+mod i18n_extra13;
+mod opendoc;
 mod fcl;
+mod yfl;
 mod paths;
 mod menus;
 mod metrics;
@@ -305,6 +308,10 @@ struct App {
     /// The fonts being read again in the background, and whether to read once more after.
     scanning: Option<std::sync::Arc<std::sync::Mutex<Option<fonts::Library>>>>,
     scan_again: bool,
+    /// Earlier libraries (.fcl folders) being written as library files (.yfl) in the background,
+    /// and whether that was started (once a run).
+    converting: Option<libs::Conversion>,
+    conversion_started: bool,
     /// The app icon shown now (dark tile or light), and when the system's look was last checked.
     icon_dark: Option<bool>,
     icon_checked: f64,
@@ -312,7 +319,9 @@ struct App {
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     menu: menubar::MenuBar,
     about_open: bool,
-    about_icon: Option<(bool, TextureHandle)>,
+    /// The About window's icon and logotype (with its width over its height), for the light or dark
+    /// look they were drawn for.
+    about_icon: Option<(bool, TextureHandle, Option<(TextureHandle, f32)>)>,
     shortcuts_open: bool,
     /// Quit was chosen: the window closes for good, also when it would only go to the menu bar.
     quitting: bool,
@@ -527,6 +536,13 @@ impl App {
             std::thread::spawn(move || dirs.iter().for_each(|d| fcl::mark_as_library(d)));
         }
         let lib_paths: Vec<PathBuf> = libraries.iter().map(|l| l.path.clone()).collect();
+        // The person's library files with much unused room (fonts deleted from them) are written
+        // again without it now, before any of their fonts is read (see yfl::compact_if_worth_it).
+        if screenshot.is_none() {
+            for l in libraries.iter().filter(|l| l.saved && yfl::is_yfl(&l.path)) {
+                let _ = yfl::compact_if_worth_it(&l.path);
+            }
+        }
         let lib = fonts::scan(&lib_paths);
         let favorites = std::fs::read_to_string(favorites_path())
             .map(|s| s.lines().filter(|l| !l.is_empty()).map(String::from).collect())
@@ -616,6 +632,8 @@ impl App {
             reread_at: None,
             scanning: None,
             scan_again: false,
+            converting: None,
+            conversion_started: false,
             icon_dark: None,
             icon_checked: -10.0,
             menu: menubar::MenuBar::default(),
@@ -666,16 +684,14 @@ impl App {
             pal: Pal::light(0),
             settings,
         };
-        // A YA! Font library opened from the Finder / file manager (passed as an argument).
+        // A YA! Font library opened from the file manager (Windows and Linux pass it as an
+        // argument; macOS sends it as an Apple event, see opendoc): a .yfl file, or an earlier .fcl.
         let mut opened = false;
-        for a in std::env::args().skip(1).filter(|a| a.to_lowercase().ends_with(".fcl")) {
-            let p = std::fs::canonicalize(&a).unwrap_or_else(|_| PathBuf::from(&a));
-            if p.is_dir() && !app.libraries.iter().any(|l| l.path == p) {
-                let name = libscan::library_name(&p);
-                app.libraries.push(libs::library_from(name, p, libs::LibKind::Fcl, true, &libscan::Preview::default()));
-                app.view = View::Lib(app.libraries.len() - 1);
-                opened = true;
-            }
+        for a in std::env::args().skip(1).filter(|a| {
+            let a = a.to_lowercase();
+            a.ends_with(".yfl") || a.ends_with(".fcl")
+        }) {
+            opened |= app.open_library_file(std::path::Path::new(&a));
         }
         if opened {
             app.save_libraries();
@@ -782,6 +798,14 @@ impl App {
         if self.screenshot.is_some() {
             return;
         }
+        // Libraries opened from the Finder (macOS); the earlier libraries (.fcl folders) written as
+        // library files (.yfl), once a run, in the background.
+        self.take_opened_libraries();
+        if !self.conversion_started {
+            self.conversion_started = true;
+            self.convert_old_libraries();
+        }
+        self.finish_conversion();
         let paths = self.library_paths();
         if paths != self.watched {
             self.watcher = if paths.is_empty() { None } else { watch::Watcher::new(&paths) };
@@ -1923,6 +1947,10 @@ impl App {
         let face_idx = self.lib.families[family].default_face;
         let face = &self.lib.faces[face_idx];
         let file = &self.lib.files[face.file];
+        // A font inside a library file: the day it went into the library.
+        if let Some((y, m, d)) = yfl::added_on(&file.path) {
+            return format!("{y:04}-{m:02}-{d:02}");
+        }
         if let Ok(meta) = std::fs::metadata(&file.path) {
             if let Ok(time) = meta.created().or_else(|_| meta.modified()) {
                 if let Ok(duration) = time.duration_since(std::time::UNIX_EPOCH) {
@@ -2525,10 +2553,16 @@ impl eframe::App for App {
         self.similar_window(ctx);
         self.google_window(ctx);
         self.import_window(ctx);
-        // A folder dropped onto the window starts a new library from it.
+        // A folder dropped onto the window starts a new library from it; a YA! Font library (a
+        // .yfl file, or an earlier .fcl) is listed under Libraries as it is.
         if self.new_lib.is_none() && self.import_dlg.is_none() {
             if let Some(p) = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).find(|p| !p.as_os_str().is_empty())) {
-                if p.is_dir() {
+                if fcl::is_library(&p) {
+                    if self.open_library_file(&p) {
+                        self.save_libraries();
+                        self.rescan();
+                    }
+                } else if p.is_dir() {
                     self.new_lib = Some(libs::NewLib::new(p.display().to_string()));
                 }
             }
@@ -2549,9 +2583,10 @@ impl eframe::App for App {
 #[cfg_attr(target_os = "android", allow(dead_code))]
 fn main() -> eframe::Result<()> {
     let args: Vec<String> = std::env::args().collect();
-    // `YAFont --version`: its name and version, then quit (the installers' checks run it).
+    // `YAFont --version`: its name, version and build, then quit (the installers' checks run it):
+    // "YA! Font 1.0 (Build A20261229-1)".
     if args.iter().any(|a| a == "--version" || a == "-V") {
-        println!("{} {}", brand::NAME, env!("CARGO_PKG_VERSION"));
+        println!("{} {}", brand::NAME, brand::version_label());
         return Ok(());
     }
     // `YAFont --mcp`: AI assistants that start a program (Claude Desktop) talk to the running
@@ -2730,6 +2765,8 @@ fn main() -> eframe::Result<()> {
             }));
         }
     }
+    // macOS: libraries opened from the Finder arrive as Apple events (see opendoc).
+    opendoc::install();
     eframe::run_native(brand::NAME, options, Box::new(move |cc| Ok(Box::new(App::new(cc, screenshot)))))
 }
 

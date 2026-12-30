@@ -39,6 +39,13 @@ $Text = (Get-Content $Out -Raw).Trim()
 if ($v.ExitCode -ne 0 -or $Text -notlike 'YA! Font *') { throw "YA! Font no arrancó (código $($v.ExitCode), salida «$Text»)." }
 Write-Host "Arranca: $Text"
 
+# The .yfl libraries are YA! Font's: they open with it and show its library icon.
+$Kind = (Get-ItemProperty -Path 'HKCU:\Software\Classes\.yfl' -ErrorAction SilentlyContinue).'(default)'
+$Open = (Get-ItemProperty -Path 'HKCU:\Software\Classes\YAFont.Library\shell\open\command' -ErrorAction SilentlyContinue).'(default)'
+$Icon = (Get-ItemProperty -Path 'HKCU:\Software\Classes\YAFont.Library\DefaultIcon' -ErrorAction SilentlyContinue).'(default)'
+if ($Kind -ne 'YAFont.Library' -or $Open -notlike '*YAFont.exe*' -or -not (Test-Path ($Icon.Trim('"')))) { throw "Las bibliotecas .yfl no quedaron asociadas a YA! Font ($Kind, $Open, $Icon)." }
+Write-Host 'Las bibliotecas .yfl se abren con YA! Font y llevan su icono.'
+
 # The uninstaller copies itself elsewhere and carries on there, so wait for the program to go.
 Start-Process -FilePath (Join-Path $Dir 'unins000.exe') -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait
 for ($i = 0; $i -lt 30 -and (Test-Path $Exe); $i++) { Start-Sleep -Seconds 1 }

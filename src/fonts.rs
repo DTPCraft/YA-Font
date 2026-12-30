@@ -222,7 +222,13 @@ fn roots() -> Vec<(PathBuf, Source)> {
     r
 }
 
+/// Every font file under `dir`; for a YA! Font library file (.yfl), the fonts inside it (as paths
+/// through the file, see `yfl`).
 pub(crate) fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
+    if crate::yfl::is_yfl(dir) {
+        out.extend(crate::yfl::list(dir));
+        return;
+    }
     let Ok(rd) = std::fs::read_dir(dir) else { return };
     for e in rd.flatten() {
         let p = e.path();
@@ -281,8 +287,8 @@ pub fn scan(libraries: &[PathBuf]) -> Library {
             if !seen.insert(canon.clone()) {
                 continue;
             }
-            let Ok(f) = std::fs::File::open(&path) else { continue };
-            let Ok(map) = (unsafe { Mmap::map(&f) }) else { continue };
+            // A font file, or a font inside a library file (read in place).
+            let Ok(map) = crate::yfl::map(&path) else { continue };
             let data = Arc::new(map);
             let count = ttf_parser::fonts_in_collection(&data).unwrap_or(1);
             let file_idx = lib.files.len();

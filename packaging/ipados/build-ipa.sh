@@ -13,7 +13,8 @@ APP="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$APP"
 export PATH="$HOME/.cargo/bin:$PATH"
 command -v cargo >/dev/null 2>&1 || { echo "No encuentro Rust (cargo). Instálalo desde https://rustup.rs"; exit 1; }
-VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
+# The version and build (Cargo.toml and BUILD.txt), as YA! Font's About window shows them.
+. packaging/version.sh
 BIN=ipados/target/aarch64-apple-ios/release/YAFont
 
 if [ "${1:-}" != "--no-build" ]; then
@@ -29,8 +30,8 @@ mkdir -p "$BUNDLE"
 cp "$BIN" "$BUNDLE/YAFont"
 chmod 755 "$BUNDLE/YAFont"
 cp packaging/ipados/Info.plist "$BUNDLE/Info.plist"
-/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$BUNDLE/Info.plist" 2>/dev/null || true
-/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $VERSION" "$BUNDLE/Info.plist" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $SHORT" "$BUNDLE/Info.plist" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "$BUNDLE/Info.plist" 2>/dev/null || true
 plutil -lint "$BUNDLE/Info.plist" >/dev/null
 printf "APPL????" > "$BUNDLE/PkgInfo"
 for L in en es fr de it pt nl sv da nb fi pl cs tr ro hu el ru uk id vi zh-Hans zh-Hant ja ko; do
@@ -38,11 +39,33 @@ for L in en es fr de it pt nl sv da nb fi pl cs tr ro hu el ru uk id vi zh-Hans 
   printf '"CFBundleDisplayName" = "YA! Font";\n"CFBundleName" = "YA! Font";\n' > "$BUNDLE/$L.lproj/InfoPlist.strings"
 done
 # The app's icon at the sizes its Info.plist names (iPhone 60 pt, iPad 76 and 83.5 pt, at 2x),
-# scaled by macOS from YA! Font's 1024-pixel icon.
+# scaled by macOS from YA! Font's iPhone and iPad icon: the plate filling the whole square (iOS
+# rounds the corners itself and would show transparent corners black).
 for spec in "120 AppIcon60x60@2x.png" "152 AppIcon76x76@2x~ipad.png" "167 AppIcon83.5x83.5@2x~ipad.png"; do
   set -- $spec
-  sips -z "$1" "$1" assets/icons/png/yafont-1024.png --out "$BUNDLE/$2" >/dev/null
+  sips -z "$1" "$1" assets/icons/png/yafont-ios-1024.png --out "$BUNDLE/$2" >/dev/null
 done
+# The library icon (.yfl files in Files), at the sizes iOS shows documents.
+for spec in "64 LibraryIcon@2x.png" "96 LibraryIcon@3x.png" "640 LibraryIcon-320@2x.png"; do
+  set -- $spec
+  sips -z "$1" "$1" assets/icons/png/yafont-library-1024.png --out "$BUNDLE/$2" >/dev/null
+done
+# The layered icon (assets/icons/YAFont.icon): iOS and iPadOS 26 make its dark, tinted and clear
+# looks from it, as macOS does. Compiled by Xcode's actool into Assets.car when it is there.
+if xcrun --find actool >/dev/null 2>&1; then
+  ACT="$STAGE/actool"
+  mkdir -p "$ACT"
+  if xcrun actool --compile "$ACT" --platform iphoneos --minimum-deployment-target 15.0 --app-icon YAFont \
+      --target-device iphone --target-device ipad --output-partial-info-plist "$ACT/partial.plist" assets/icons/YAFont.icon >"$ACT/actool.log" 2>&1 && [ -f "$ACT/Assets.car" ]; then
+    cp "$ACT/Assets.car" "$BUNDLE/Assets.car"
+    for key in CFBundleIcons CFBundleIcons~ipad; do
+      /usr/libexec/PlistBuddy -c "Set :$key:CFBundlePrimaryIcon:CFBundleIconName YAFont" "$BUNDLE/Info.plist" 2>/dev/null || true
+    done
+    echo "Icono por capas: claro, oscuro y tintado (iPadOS 26)."
+  else
+    echo "actool no pudo compilar el icono por capas; quedan los PNG ($(tail -n 1 "$ACT/actool.log"))."
+  fi
+fi
 
 # The font profile (Settings › Profile downloaded), as earlier builds made it.
 UUID_PAYLOAD="B8D97D2E-73E5-4E89-B0F3-$(date +%s | cut -c1-12)"
@@ -89,7 +112,7 @@ EOF
 codesign --force -s - "$BUNDLE" >/dev/null 2>&1 || true
 
 mkdir -p target/dist
-IPA="$APP/target/dist/YA-Font-$VERSION-iPadOS.ipa"
+IPA="$APP/target/dist/YA-Font-$TAG-iPadOS.ipa"
 rm -f "$IPA"
 (cd "$STAGE" && zip -qry "$IPA" Payload)
 cp "$STAGE/YA-Font-Fonts.mobileconfig" target/dist/YA-Font-Fonts.mobileconfig

@@ -103,6 +103,15 @@ fn sub(label: &str, items: Vec<MItem>) -> MItem {
 /// Full Screen's key: the Mac's ⌃⌘F; F11 elsewhere (Ctrl+F is Find there).
 const FULL_SCREEN_KEY: &str = if cfg!(target_os = "macos") { "Ctrl+Cmd+F" } else { "F11" };
 
+/// The About window, the same in the family's apps (asked for on 2026-12-29): a square of this
+/// side (points, edge included), its content this far from the edge, the icon this share of the
+/// side (112 points, YA! Design's icon size there) and the logotype this share of it wide (200
+/// points, YA! Design's).
+pub const ABOUT_SIDE: f32 = 400.0;
+pub const ABOUT_MARGIN: f32 = 22.0;
+pub const ABOUT_ICON: f32 = 0.28;
+pub const ABOUT_LOGO: f32 = 0.50;
+
 /// The item's shortcut as each system writes it: ⇧⌘M on the Mac, Ctrl+Mayús+M elsewhere.
 pub fn pretty_key(k: &str, lang: usize) -> String {
     let parts: Vec<&str> = k.split('+').collect();
@@ -738,7 +747,10 @@ impl App {
         let _ = ctx;
     }
 
-    /// About YA! Font: its icon, name, version, what it does and its family.
+    /// About YA! Font, the same in every app of the family (asked for on 2026-12-29): a square
+    /// window (`ABOUT_SIDE`), the app's icon at the top (`ABOUT_ICON` of the side), the logotype
+    /// under it (`ABOUT_LOGO` of the side wide), then the version with its build ("Versión 1.0
+    /// (Build A20261229-1)"), what the app does and its family, and Close at the foot.
     pub(crate) fn about_window(&mut self, ctx: &egui::Context) {
         if !self.about_open {
             return;
@@ -746,32 +758,56 @@ impl App {
         let pal = self.pal;
         let lang = self.settings.lang;
         let t = move |k: K| i18n::tr(lang, k);
-        if self.about_icon.as_ref().map(|(d, _)| *d) != Some(pal.dark) {
-            let px = 192;
+        if self.about_icon.as_ref().map(|(d, _, _)| *d) != Some(pal.dark) {
+            let px = 256;
             let rgba = crate::appicon::render(crate::appicon::Kind::App, px, pal.dark);
             let tex = ctx.load_texture("about-icon", egui::ColorImage::from_rgba_unmultiplied([px, px], &rgba), egui::TextureOptions::LINEAR);
-            self.about_icon = Some((pal.dark, tex));
+            let logo = crate::appicon::logo(640, pal.dark).map(|(rgba, w, h)| {
+                let tex = ctx.load_texture("about-logo", egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &rgba), egui::TextureOptions::LINEAR);
+                (tex, w as f32 / h.max(1) as f32)
+            });
+            self.about_icon = Some((pal.dark, tex, logo));
         }
-        let icon = self.about_icon.as_ref().map(|(_, t)| t.id());
+        let icon = self.about_icon.as_ref().map(|(_, t, _)| t.id());
+        let logo = self.about_icon.as_ref().and_then(|(_, _, l)| l.as_ref().map(|(t, a)| (t.id(), *a)));
         let mut close = false;
-        let frame = egui::Frame::NONE.fill(crate::finder::card_fill(&pal)).corner_radius(14).stroke(Stroke::new(1.0, pal.line)).inner_margin(egui::Margin::same(22));
+        let margin = ABOUT_MARGIN;
+        let inner = ABOUT_SIDE - 2.0 * margin;
+        let frame = egui::Frame::NONE.fill(crate::finder::card_fill(&pal)).corner_radius(14).stroke(Stroke::new(1.0, pal.line)).inner_margin(egui::Margin::same(margin as i8));
         let modal = egui::Modal::new(egui::Id::unique("yafont-about")).backdrop_color(Color32::from_black_alpha(120)).frame(frame).show(ctx, |ui| {
-            ui.set_width(360.0);
+            // The window is as tall as it is wide: its content fills a square.
+            ui.set_width(inner);
+            ui.set_height(inner);
             ui.vertical_centered(|ui| {
+                ui.add_space(6.0);
                 if let Some(id) = icon {
-                    let (r, _) = ui.allocate_exact_size(Vec2::splat(96.0), Sense::hover());
+                    let (r, _) = ui.allocate_exact_size(Vec2::splat(ABOUT_SIDE * ABOUT_ICON), Sense::hover());
                     ui.painter().image(id, r, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
                 }
-                ui.label(egui::RichText::new(crate::brand::NAME).size(20.0).strong().color(pal.ink));
-                ui.label(egui::RichText::new(t(K::VersionN).replace("{v}", env!("CARGO_PKG_VERSION"))).size(12.0).color(pal.muted));
+                ui.add_space(4.0);
+                // The logotype under the icon.
+                match logo {
+                    Some((id, aspect)) => {
+                        let w = ABOUT_SIDE * ABOUT_LOGO;
+                        let (r, _) = ui.allocate_exact_size(Vec2::new(w, w / aspect), Sense::hover());
+                        ui.painter().image(id, r, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
+                    }
+                    None => {
+                        ui.label(egui::RichText::new(crate::brand::NAME).size(20.0).strong().color(pal.ink));
+                    }
+                }
                 ui.add_space(6.0);
+                ui.label(egui::RichText::new(t(K::VersionN).replace("{v}", &crate::brand::version_label())).size(12.0).color(pal.muted));
+                ui.add_space(8.0);
                 ui.label(egui::RichText::new(t(K::AboutText)).size(12.5).color(pal.ink));
                 ui.add_space(4.0);
                 ui.label(egui::RichText::new(t(K::FamilyNote)).size(11.5).color(pal.muted));
-                ui.add_space(10.0);
-                if crate::oslook::default_button(ui, true, t(K::CloseBtn)).clicked() {
-                    close = true;
-                }
+                // Close at the window's foot.
+                ui.with_layout(egui::Layout::bottom_up(egui::Align::Center), |ui| {
+                    if crate::oslook::default_button(ui, true, t(K::CloseBtn)).clicked() {
+                        close = true;
+                    }
+                });
             });
         });
         if close || modal.should_close() {

@@ -99,6 +99,22 @@
 			<string>Editor</string>
 			<key>LSHandlerRank</key>
 			<string>Owner</string>
+			<key>CFBundleTypeIconFiles</key>
+			<array>
+				<string>LibraryIcon</string>
+			</array>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>app.yafont.yfl</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>YA! Font Library (.fcl)</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
 			<key>LSTypeIsPackage</key>
 			<true/>
 			<key>LSItemContentTypes</key>
@@ -111,9 +127,31 @@
 	<array>
 		<dict>
 			<key>UTTypeIdentifier</key>
-			<string>app.yafont.library</string>
+			<string>app.yafont.yfl</string>
 			<key>UTTypeDescription</key>
 			<string>YA! Font Library</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+				<string>public.composite-content</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>yfl</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/x-yafont-library</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>app.yafont.library</string>
+			<key>UTTypeDescription</key>
+			<string>YA! Font Library (.fcl)</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>com.apple.package</string>

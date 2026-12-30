@@ -152,8 +152,8 @@ impl App {
     }
 
     /// The New Library window, in two forms: a new YA! Font library (a name, and fonts to put in
-    /// it if wanted; saved as ~/YA! Font/<name>.fcl with its fonts in A–Z folders), or a folder
-    /// from the computer (its subfolders become lists).
+    /// it if wanted; saved as the file ~/YA! Font/<name>.yfl with its fonts in A–Z folders inside
+    /// it), or a folder from the computer (its subfolders become lists).
     pub(crate) fn new_library_window(&mut self, ctx: &egui::Context) {
         if let Some(rx) = &self.folder_picker_rx {
             ctx.request_repaint_after(std::time::Duration::from_millis(50));
@@ -178,14 +178,15 @@ impl App {
         if nl.previewed_for != nl.path {
             nl.previewed_for = nl.path.clone();
             let p = Path::new(nl.path.trim());
-            nl.preview = if !nl.path.trim().is_empty() && p.is_dir() { Some(libscan::preview(p)) } else { None };
+            nl.preview = if !nl.path.trim().is_empty() && (p.is_dir() || crate::yfl::is_yfl(p)) { Some(libscan::preview(p)) } else { None };
         }
         let folder_buf = PathBuf::from(nl.path.trim());
         let folder = folder_buf.as_path();
         let exists = nl.preview.is_some();
         let fname = if exists { libscan::library_name(folder) } else { String::new() };
-        // A library made earlier (a .fcl) can be chosen too: it is added as it is.
-        let existing_fcl = nl.fcl && exists && folder.extension().is_some_and(|e| e.eq_ignore_ascii_case(fcl::EXT));
+        // A library made earlier (a .yfl file, or a .fcl folder) can be chosen too: it is added
+        // as it is.
+        let existing_fcl = nl.fcl && exists && fcl::is_library(folder);
         let title = if nl.fcl { t(K::NewLibrary) } else { t(K::NewFolder) };
         let mut create = false;
         let mut cancel = false;
@@ -202,7 +203,8 @@ impl App {
                             let button_w = ui.spacing().button_padding.x * 2.0 + 14.0 + ui.painter().layout_no_wrap(t(K::ChooseBtn).to_string(), egui::FontId::proportional(oslook::metrics().text), egui::Color32::WHITE).size().x;
                             let field_w = (ui.available_width() - button_w - ui.spacing().item_spacing.x).max(80.0);
                             oslook::field(ui, egui::TextEdit::singleline(&mut nl.path).desired_width(field_w).hint_text("/Users/…/Fonts").margin(Margin::symmetric(8, 5)));
-                            // The system's picker: a folder, or a YA! Font library (.fcl, a package on macOS).
+                            // The system's picker: a folder, or a YA! Font library (a .yfl file; on
+                            // macOS also an earlier .fcl, a package).
                             #[cfg(all(not(target_os = "android"), not(target_os = "ios")))]
                             {
                                 let is_picking = self.folder_picker_rx.is_some();
@@ -296,7 +298,7 @@ impl App {
                     (t(K::AddBtn), !self.libraries.iter().any(|l| l.path == folder))
                 } else if nl.fcl {
                     let name = if nl.use_folder_name { fname.clone() } else { nl.custom.trim().to_string() };
-                    (t(K::CreateLibrary), exists && name_ok && !fcl::home_dir().join(format!("{name}.{}", fcl::EXT)).exists())
+                    (t(K::CreateLibrary), exists && name_ok && !fcl::library_exists(&name))
                 } else {
                     (t(K::AddBtn), exists && (nl.use_folder_name || !nl.custom.trim().is_empty()))
                 };
@@ -315,8 +317,8 @@ impl App {
                 let path = std::fs::canonicalize(folder).unwrap_or(folder.to_path_buf());
                 self.libraries.push(library_from(name, path, LibKind::Fcl, true, &libscan::Preview::default()));
             } else if nl.fcl {
-                // The library is a new ~/YA! Font/<name>.fcl; the folder's fonts are copied into it,
-                // filed in A–Z folders.
+                // The library is a new ~/YA! Font/<name>.yfl; the folder's fonts are copied into it,
+                // filed in A–Z folders inside it.
                 let name = if nl.use_folder_name { fname } else { nl.custom.trim().to_string() };
                 match fcl::create(&name) {
                     Ok(path) => {

@@ -1,6 +1,8 @@
 ﻿# YA! Font for Windows: builds it for x64 and for ARM64 and makes one installer that installs the
-# right one on each PC, target\dist\YA-Font-<version>-Windows-Setup.exe, and a portable copy with
-# both programs, target\dist\YA-Font-<version>-Windows-Portable.zip.
+# right one on each PC, target\dist\YA-Font-<version>-<build>-Windows-Setup.exe (for example
+# YA-Font-1.0-A20261229-1-Windows-Setup.exe), and a portable copy with both programs,
+# target\dist\YA-Font-<version>-<build>-Windows-Portable.zip. The version and build come from
+# Cargo.toml and BUILD.txt, as YA! Font's About window shows them.
 #
 #   powershell -ExecutionPolicy Bypass -File packaging\windows\build-installer.ps1           builds first
 #   powershell -ExecutionPolicy Bypass -File packaging\windows\build-installer.ps1 -NoBuild  uses the programs already built
@@ -14,7 +16,10 @@ param([switch]$NoBuild)
 $ErrorActionPreference = 'Stop'
 $App = (Resolve-Path "$PSScriptRoot\..\..").Path
 Set-Location $App
-$Version = ([regex]::Match((Get-Content Cargo.toml -Raw), '(?m)^version = "([^"]+)"')).Groups[1].Value
+$FullVersion = ([regex]::Match((Get-Content Cargo.toml -Raw), '(?m)^version = "([^"]+)"')).Groups[1].Value
+# The version as people read it (1.0 for 1.0.0) and the build (A20261229-1).
+$Version = $FullVersion -replace '(\.\d+)\.0$', '$1'
+$Build = (Get-Content (Join-Path $App 'BUILD.txt') -Raw).Trim()
 $Targets = 'x86_64-pc-windows-msvc', 'aarch64-pc-windows-msvc'
 
 if (-not $NoBuild) {
@@ -188,9 +193,9 @@ if (-not $Iscc) {
 }
 
 New-Item -ItemType Directory -Force (Join-Path $App 'target\dist') | Out-Null
-& $Iscc "/DAppVersion=$Version" (Join-Path $App 'packaging\windows\yafont.iss')
+& $Iscc "/DAppVersion=$Version" "/DAppBuild=$Build" (Join-Path $App 'packaging\windows\yafont.iss')
 if ($LASTEXITCODE -ne 0) { throw 'Inno Setup no pudo crear el instalador.' }
-$Setup = Join-Path $App "target\dist\YA-Font-$Version-Windows-Setup.exe"
+$Setup = Join-Path $App "target\dist\YA-Font-$Version-$Build-Windows-Setup.exe"
 Write-Host "Listo: $Setup ($([math]::Round((Get-Item $Setup).Length / 1MB, 1)) MB)"
 
 # The portable copy: both programs in one folder with portable.txt, so YA! Font keeps its settings,
@@ -203,7 +208,7 @@ Copy-Item (Join-Path $App 'target\x86_64-pc-windows-msvc\release\YAFont.exe') (J
 Copy-Item (Join-Path $App 'target\aarch64-pc-windows-msvc\release\YAFont.exe') (Join-Path $Portable 'YAFont-ARM64.exe')
 Copy-Item (Join-Path $App 'assets\icons\yafont.ico'), (Join-Path $App 'assets\icons\yafont-library.ico'), (Join-Path $App 'packaging\windows\LEEME-PORTABLE.txt') $Portable
 Set-Content -Path (Join-Path $Portable 'portable.txt') -Value 'YA! Font portable'
-$Zip = Join-Path $App "target\dist\YA-Font-$Version-Windows-Portable.zip"
+$Zip = Join-Path $App "target\dist\YA-Font-$Version-$Build-Windows-Portable.zip"
 if (Test-Path $Zip) { Remove-Item -Force $Zip }
 Compress-Archive -Path (Join-Path $Portable '*') -DestinationPath $Zip
 Write-Host "Listo: $Zip ($([math]::Round((Get-Item $Zip).Length / 1MB, 1)) MB)"

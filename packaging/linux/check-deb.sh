@@ -1,6 +1,6 @@
 #!/bin/bash
 # Installs YA! Font's .deb (as root), checks that it kept the program made for this computer's
-# processor, linked it as «yafont», added it to the applications menu with its icon and the .fcl
+# processor, linked it as «yafont», added it to the applications menu with its icon and the .yfl
 # file type, and that it starts; then removes it and checks nothing is left.
 #
 #   sudo packaging/linux/check-deb.sh [target/dist/yafont_<version>_all.deb]
@@ -23,7 +23,13 @@ check "equipo $ARCH: se conserva su programa ($KEPT)" "[ -x '$KEPT' ] && [ '$MAC
 check "el programa de $OTHER se quitó" "[ ! -e /usr/lib/yafont/$OTHER/YAFont ]"
 check "«yafont» abre ese programa" "[ \"\$(readlink -f /usr/bin/yafont)\" = '$KEPT' ]"
 check "está en el menú de aplicaciones, con su icono" "[ -f /usr/share/applications/yafont.desktop ] && [ -f /usr/share/icons/hicolor/256x256/apps/yafont.png ]"
-check "las bibliotecas .fcl tienen su tipo de archivo" "[ -f /usr/share/mime/packages/yafont-library.xml ]"
+check "las bibliotecas .yfl tienen su tipo de archivo" "[ -f /usr/share/mime/packages/yafont-library.xml ] && grep -q '\*\.yfl' /usr/share/mime/packages/yafont-library.xml"
+check "sus iconos, en todos los tamaños y escalables" "[ -f /usr/share/icons/hicolor/22x22/mimetypes/application-x-yafont-library.png ] && [ -f /usr/share/icons/hicolor/scalable/mimetypes/application-x-yafont-library.svg ] && [ -f /usr/share/icons/hicolor/scalable/apps/yafont.svg ]"
+if command -v update-mime-database >/dev/null 2>&1 && command -v xdg-mime >/dev/null 2>&1; then
+  printf 'PK\003\004' > /tmp/yafont-check.yfl
+  check "un archivo .yfl es una biblioteca de YA! Font, no una carpeta" "[ \"\$(xdg-mime query filetype /tmp/yafont-check.yfl 2>/dev/null)\" = application/x-yafont-library ]"
+  rm -f /tmp/yafont-check.yfl
+fi
 VERSION_TEXT="$(yafont --version 2>/dev/null || true)"
 check "arranca: ${VERSION_TEXT:-no}" "[ -n \"\$VERSION_TEXT\" ]"
 

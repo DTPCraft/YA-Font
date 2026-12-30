@@ -26,11 +26,15 @@ procesador del equipo.
 
 | Trabajo | Instalador | Para |
 | --- | --- | --- |
-| macOS (Apple Silicon e Intel) · .dmg | `YA-Font-<versión>-macOS.dmg` | todos los Mac con macOS 12 o posterior |
-| Windows (x64 y ARM64) · instalador | `YA-Font-<versión>-Windows-Setup.exe` y `…-Windows-Portable.zip` | PC con Windows 10 (22H2) u 11 de 64 bits, Intel, AMD o ARM |
-| Linux (x64 y ARM64) · .deb | `yafont_<versión>_all.deb` | Debian, Ubuntu y derivados, en PC o en ARM |
-| Android (ARM64 y x64) · .apk | `YA-Font-<versión>-Android.apk` | teléfonos, tabletas, Chromebooks y emuladores |
-| iPad y iPhone · .ipa | `YA-Font-<versión>-iPadOS.ipa` | iPad y iPhone con iPadOS 15 o posterior |
+| macOS (Apple Silicon e Intel) · .dmg | `YA-Font-<versión>-<build>-macOS.dmg` | todos los Mac con macOS 12 o posterior |
+| Windows (x64 y ARM64) · instalador | `YA-Font-<versión>-<build>-Windows-Setup.exe` y `…-Windows-Portable.zip` | PC con Windows 10 (22H2) u 11 de 64 bits, Intel, AMD o ARM |
+| Linux (x64 y ARM64) · .deb | `yafont_<versión>-<build>_all.deb` | Debian, Ubuntu y derivados, en PC o en ARM |
+| Android (ARM64 y x64) · .apk | `YA-Font-<versión>-<build>-Android.apk` | teléfonos, tabletas, Chromebooks y emuladores |
+| iPad y iPhone · .ipa | `YA-Font-<versión>-<build>-iPadOS.ipa` | iPad y iPhone con iPadOS 15 o posterior |
+
+La versión y la Build (por ejemplo `1.0-A20261229-1`) salen de `Cargo.toml` y `BUILD.txt`, los
+mismos que lee YA! Font para su ventana «Acerca de»: GitHub compila con lo que subiste, así que sus
+instaladores dicen lo mismo que la app instalada en tu Mac (README.md, «Versión y Build»).
 
 Cada trabajo también **prueba su instalador**: lo instala, comprueba que eligió el programa del
 procesador del equipo y que YA! Font arranca y, en Windows y Linux, que se desinstala sin dejar
@@ -59,15 +63,15 @@ compilaciones son gratuitas.
 Los **Artifacts** solo se descargan con tu cuenta y caducan. Para dejar los instaladores en la página
 del repositorio (**Releases**), con su número de versión:
 
-1. Cambia la versión en `Cargo.toml` (la línea `version = "0.1.0"`, por ejemplo a `0.2.0`) y
-   publícalo: **Commit to main ▸ Push origin**.
+1. Si cambia la versión, cámbiala en `Cargo.toml` (la línea `version = "1.0.0"`, por ejemplo a
+   `1.1.0`); la Build ya está en `BUILD.txt`. Publícalo: **Commit to main ▸ Push origin**.
 2. En GitHub Desktop, abre la pestaña **History** (historial), haz clic derecho en ese cambio y elige
-   **Create Tag…**. Escribe la versión con una `v` delante, por ejemplo `v0.2.0`, y pulsa
-   **Create Tag**.
+   **Create Tag…**. Escribe la versión con una `v` delante y su Build, por ejemplo
+   `v1.0-A20261229-1`, y pulsa **Create Tag**.
 3. Pulsa **Push origin**: envía la etiqueta.
 
-GitHub compila todo y, si todo sale bien, crea la versión **YA! Font 0.2.0** en **Releases** con
-los instaladores y `SHA256SUMS.txt`.
+GitHub compila todo y, si todo sale bien, crea la versión **YA! Font 1.0-A20261229-1** en
+**Releases** con los instaladores y `SHA256SUMS.txt`.
 
 ## El paquete de Android y su firma
 

@@ -2,7 +2,7 @@
 # loads (NativeActivity). Built with ../packaging/android/build-apk.sh (cargo-apk).
 [package]
 name = "yafont-android"
-version = "0.1.0"
+version = "1.0.0"
 edition = "2021"
 publish = false
 
@@ -29,6 +29,7 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 resvg = { version = "0.49", default-features = false }
 # Reading the fonts used in Office and OpenDocument files (Missing Fonts).
 zip = { version = "9.5", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+crc32fast = "1"
 raw-window-handle = "0.6"
 miniz_oxide = "0.9"
 # Google Fonts downloads over rustls (built with the Android NDK's compiler).

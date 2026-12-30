@@ -1,21 +1,20 @@
 #!/bin/bash
 # YA! Font for the Mac: builds it for Apple Silicon and for Intel, joins both into one universal
 # app (each Mac runs the half made for its processor by itself) and puts it in a disk image with a
-# shortcut to Applications: target/dist/YA-Font-<version>-macOS.dmg (and the app itself in
-# target/dist/macos/YA! Font.app, to open it without installing).
+# shortcut to Applications: target/dist/YA-Font-<version>-<build>-macOS.dmg, for example
+# YA-Font-1.0-A20261229-1-macOS.dmg (and the app itself in target/dist/macos/YA! Font.app, to open
+# it without installing). The version and build come from Cargo.toml and BUILD.txt
+# (packaging/version.sh), as in YA! Font's About window.
 #
 #   packaging/macos/build-dmg.sh             builds both versions first
 #   packaging/macos/build-dmg.sh --no-build  uses the ones already built
 #
-# Signing: with APPLE_SIGNING_IDENTITY (a "Developer ID Application: …" certificate in the
-# keychain) the app is signed with it; otherwise it gets an ad-hoc signature, which every Mac needs
-# to open it at all, and macOS asks once before opening it (README.md, «Instaladores»). The ad-hoc
-# signature names the app by its identifier, not by its code's hash, so macOS keeps the
-# Accessibility and Automation permissions YA! Font was given when a new version replaces it.
+# The app is put together and signed by make-bundle.sh (see there for signing; macOS asks once
+# before opening an app with an ad-hoc signature: README.md, «Instaladores»).
 set -euo pipefail
 APP="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$APP"
-VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
+. packaging/version.sh
 ARM=target/aarch64-apple-darwin/release/YAFont
 INTEL=target/x86_64-apple-darwin/release/YAFont
 # macOS 12 Monterey (2021) or newer, Intel and Apple Silicon (Info.plist: LSMinimumSystemVersion).
@@ -39,52 +38,19 @@ mkdir -p "$WORK"
 STAGE="$(mktemp -d "${TMPDIR:-/tmp}/yafont-dmg.XXXXXX")"
 trap 'rm -rf "$STAGE"' EXIT
 BUNDLE="$STAGE/YA! Font.app"
-mkdir -p "$BUNDLE/Contents/MacOS" "$BUNDLE/Contents/Resources"
-
-# One program with both processors inside (its name is the Info.plist's CFBundleExecutable).
-EXE="$(/usr/libexec/PlistBuddy -c "Print CFBundleExecutable" packaging/macos/Info.plist)"
-lipo -create -output "$BUNDLE/Contents/MacOS/$EXE" "$ARM" "$INTEL"
-echo "Programa universal: $(lipo -archs "$BUNDLE/Contents/MacOS/$EXE")"
-
-# Info.plist (YA! Font owns .fcl libraries, shown as single documents with their own icon), with
-# the version of Cargo.toml (macOS and YA! Font's About show it).
-cp packaging/macos/Info.plist "$BUNDLE/Contents/Info.plist"
-/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$BUNDLE/Contents/Info.plist"
-/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $VERSION" "$BUNDLE/Contents/Info.plist"
-plutil -lint "$BUNDLE/Contents/Info.plist" >/dev/null
-cp assets/icons/yafont.icns "$BUNDLE/Contents/Resources/AppIcon.icns"
-cp assets/icons/yafont.icns "$BUNDLE/Contents/Resources/yafont.icns"
-cp assets/icons/yafont-library.icns "$BUNDLE/Contents/Resources/yafont-library.icns"
-# One .lproj folder for each language YA! Font speaks (CFBundleLocalizations): macOS gives its own
-# panels (Print, Open, Save, fonts, colours) in the system's language only when the app says it has
-# that language.
-for L in $(/usr/libexec/PlistBuddy -c "Print CFBundleLocalizations" "$BUNDLE/Contents/Info.plist" | sed -e '1d' -e '$d' | tr -d ' '); do
-  mkdir -p "$BUNDLE/Contents/Resources/$L.lproj"
-  printf '"CFBundleDisplayName" = "YA! Font";\n"CFBundleName" = "YA! Font";\n' > "$BUNDLE/Contents/Resources/$L.lproj/InfoPlist.strings"
-done
-xattr -cr "$BUNDLE"
-
-ID="$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$BUNDLE/Contents/Info.plist")"
-if [ -n "${APPLE_SIGNING_IDENTITY:-}" ]; then
-  codesign --force --options runtime --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$BUNDLE"
-  echo "Firmada con: $APPLE_SIGNING_IDENTITY"
-else
-  codesign --force --sign - -i "$ID" -r="designated => identifier \"$ID\"" "$BUNDLE"
-  echo "Firma local (ad hoc): macOS preguntará una vez antes de abrirla."
-fi
-codesign --verify --strict "$BUNDLE"
+bash packaging/macos/make-bundle.sh "$BUNDLE" "$WORK" "$ARM" "$INTEL"
 
 # The disk image: the app and a shortcut to Applications, to drag it there.
 DMG_STAGE="$STAGE/dmg"
 mkdir -p "$DMG_STAGE"
 ditto "$BUNDLE" "$DMG_STAGE/YA! Font.app"
 ln -s /Applications "$DMG_STAGE/Aplicaciones"
-DMG="$APP/target/dist/YA-Font-$VERSION-macOS.dmg"
+DMG="$APP/target/dist/YA-Font-$TAG-macOS.dmg"
 rm -f "$DMG"
 made=0
 # hdiutil sometimes answers «Resource busy» for a moment (it happens on GitHub's Macs): retry.
 for attempt in 1 2 3; do
-  if hdiutil create -volname "YA! Font $VERSION" -srcfolder "$DMG_STAGE" -fs HFS+ -format UDZO -ov "$DMG" >/dev/null 2>"$WORK/hdiutil.log"; then
+  if hdiutil create -volname "YA! Font $SHORT" -srcfolder "$DMG_STAGE" -fs HFS+ -format UDZO -ov "$DMG" >/dev/null 2>"$WORK/hdiutil.log"; then
     made=1
     break
   fi
@@ -94,7 +60,7 @@ if [ "$made" = 0 ]; then
   # Where disk images can't be attached (some sandboxes answer «Device not configured»): the file
   # system is written straight into an image, which is then compressed.
   echo "hdiutil create no pudo ($(tail -n 1 "$WORK/hdiutil.log")); se crea con makehybrid."
-  hdiutil makehybrid -hfs -hfs-volume-name "YA! Font $VERSION" -default-volume-name "YA! Font $VERSION" -o "$STAGE/raw.dmg" "$DMG_STAGE" >/dev/null
+  hdiutil makehybrid -hfs -hfs-volume-name "YA! Font $SHORT" -default-volume-name "YA! Font $SHORT" -o "$STAGE/raw.dmg" "$DMG_STAGE" >/dev/null
   hdiutil convert "$STAGE/raw.dmg" -format UDZO -o "$DMG" >/dev/null
 fi
 # The app beside the image too (check-dmg.sh falls back to it where images can't be opened).

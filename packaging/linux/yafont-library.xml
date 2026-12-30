@@ -1,11 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- YA! Font libraries (.fcl): install with
+<!-- YA! Font libraries: the .yfl files (one file with the library's fonts inside, a ZIP archive),
+     and the earlier .fcl ones. Install with
      xdg-mime install packaging/linux/yafont-library.xml
      xdg-icon-resource install --size 256 assets/icons/png/yafont-library-256.png application-x-yafont-library -->
 <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
   <mime-type type="application/x-yafont-library">
     <comment>YA! Font Library</comment>
+    <comment xml:lang="es">Biblioteca de YA! Font</comment>
     <icon name="application-x-yafont-library"/>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.yfl" weight="80"/>
     <glob pattern="*.fcl"/>
   </mime-type>
 </mime-info>

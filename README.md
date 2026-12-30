@@ -1,7 +1,7 @@
 # YA! Font
 
 Gestor de fuentes para macOS, Windows, Linux, Android e iPadOS: explora, previsualiza, imprime y
-activa fuentes, con bibliotecas (`.fcl`), carpetas, listas inteligentes, Google Fonts y activación
+activa fuentes, con bibliotecas (`.yfl`), carpetas, listas inteligentes, Google Fonts y activación
 automática para las apps de diseño (Affinity, Adobe, Apple, CorelDRAW, las apps ArtCraft,
 YA! Design y muchas más). Escrito en Rust (eframe/egui).
 
@@ -12,12 +12,27 @@ procesadores de ese sistema y, al instalarse, usa el del equipo. No hay que eleg
 
 | Sistema | Instalador | Lleva | Cómo elige |
 | --- | --- | --- | --- |
-| macOS 12 o posterior | `YA-Font-<versión>-macOS.dmg` | Apple Silicon e Intel en una sola app | macOS abre la mitad de su procesador |
-| Windows 10 (22H2) y 11, 64 bits | `YA-Font-<versión>-Windows-Setup.exe` | x64 y ARM64 | el instalador mira el procesador e instala solo ese |
-| Windows sin instalar | `YA-Font-<versión>-Windows-Portable.zip` | x64 y ARM64 | `YAFont.exe` en Intel y AMD, `YAFont-ARM64.exe` en ARM |
-| Linux (Debian, Ubuntu y derivados) | `yafont_<versión>_all.deb` | amd64 y arm64 | al instalarse deja solo el del procesador del equipo |
-| Android 12 o posterior | `YA-Font-<versión>-Android.apk` | ARM64 y x64 | Android instala la parte de su procesador |
-| iPad y iPhone (iPadOS 15 o posterior) | `YA-Font-<versión>-iPadOS.ipa` | ARM64 | — |
+| macOS 12 o posterior | `YA-Font-<versión>-<build>-macOS.dmg` | Apple Silicon e Intel en una sola app | macOS abre la mitad de su procesador |
+| Windows 10 (22H2) y 11, 64 bits | `YA-Font-<versión>-<build>-Windows-Setup.exe` | x64 y ARM64 | el instalador mira el procesador e instala solo ese |
+| Windows sin instalar | `YA-Font-<versión>-<build>-Windows-Portable.zip` | x64 y ARM64 | `YAFont.exe` en Intel y AMD, `YAFont-ARM64.exe` en ARM |
+| Linux (Debian, Ubuntu y derivados) | `yafont_<versión>-<build>_all.deb` | amd64 y arm64 | al instalarse deja solo el del procesador del equipo |
+| Android 12 o posterior | `YA-Font-<versión>-<build>-Android.apk` | ARM64 y x64 | Android instala la parte de su procesador |
+| iPad y iPhone (iPadOS 15 o posterior) | `YA-Font-<versión>-<build>-iPadOS.ipa` | ARM64 | — |
+
+### Versión y Build
+
+La versión es la de `Cargo.toml` (1.0) y la Build la de `BUILD.txt`: la etapa (**A** Alfa, **B**
+Beta, **R** candidata a lanzamiento, **F** versión final), el día en que se compiló (año, mes y día)
+y, tras el guion, la compilación de ese día. «Versión 1.0 (Build A20261229-1)» es la 1.0 en Alfa,
+la primera compilación del 29 de diciembre de 2026. YA! Font la muestra en «Acerca de» y con
+`YAFont --version`; los instaladores la llevan en el nombre (`YA-Font-1.0-A20261229-1-macOS.dmg`) y
+en sus datos. Como todas las compilaciones leen el mismo `BUILD.txt`, la de GitHub dice lo mismo
+que la de este equipo. `packaging/next-build.sh` pasa a la siguiente Build (`packaging/next-build.sh
+B` pasa además a Beta).
+
+En este Mac, `packaging/macos/install-app.sh` pasa a la siguiente Build, compila YA! Font para su
+procesador y la instala en Aplicaciones en lugar de la que haya (`--same` la instala sin cambiar
+la Build).
 
 GitHub los crea en cada envío y prueba cada uno instalándolo (ver
 [SUBIR-A-GITHUB.md](SUBIR-A-GITHUB.md)). Las versiones etiquetadas `v…` quedan en **Releases** con
@@ -36,7 +51,8 @@ Con el código descargado, en la carpeta del proyecto (el resultado queda en `ta
 | iPad y iPhone | un Mac con Rust y Xcode | `packaging/ipados/build-ipa.sh` |
 
 Cada script compila las dos versiones primero; con `--no-build` (`-NoBuild` en Windows) usa las ya
-compiladas. Para comprobar un instalador: `packaging/macos/check-dmg.sh`,
+compiladas. En el Mac, `build-dmg.sh` e `install-app.sh` arman la app con
+`packaging/macos/make-bundle.sh`. Para comprobar un instalador: `packaging/macos/check-dmg.sh`,
 `sudo packaging/linux/check-deb.sh` o `packaging\windows\check-installer.ps1` (lo instala, mira que
 el programa sea el del procesador del equipo, que arranque, y lo desinstala).
 
@@ -57,10 +73,12 @@ avisa una vez:
   `APPLE_SIGNING_IDENTITY="Developer ID Application: …" packaging/macos/build-dmg.sh` lo firma con él.
 - **Windows:** si aparece «Windows protegió su PC», pulsa **Más información ▸ Ejecutar de todas
   formas**. Se instala solo para ti (sin administrador) o, si lo eliges, para todos los usuarios;
-  asocia los `.fcl` con su icono y se desinstala desde Configuración. En español y otros 6 idiomas.
+  asocia las bibliotecas `.yfl` con su icono y se desinstala desde Configuración. En español y
+  otros 6 idiomas.
 - **Linux:** `sudo apt install ./yafont_<versión>_all.deb`. YA! Font aparece en el menú de
-  aplicaciones y como la orden `yafont`. Necesita glibc 2.35 o posterior (Ubuntu 22.04, Debian 12
-  o más recientes).
+  aplicaciones y como la orden `yafont`, y las bibliotecas `.yfl` se ven como archivos de YA! Font
+  (con su icono, en todos los tamaños) que se abren con él. Necesita glibc 2.35 o posterior
+  (Ubuntu 22.04, Debian 12 o más recientes).
 - **Android:** el `.apk` va firmado con una clave de prueba salvo que el repositorio tenga la suya
   (ver SUBIR-A-GITHUB.md).
 - **iPad y iPhone:** el `.ipa` se instala con AltStore, Sideloadly o TrollStore, o con Xcode o Apple
@@ -69,6 +87,15 @@ avisa una vez:
 Datos de YA! Font: macOS `~/Library/Application Support/YA! Font`, Windows `%APPDATA%\YA! Font`
 (o `YAFontData` junto a la copia portátil), Linux `~/.local/share/YA! Font`, Android la carpeta
 privada de la app.
+
+## Bibliotecas (`.yfl`)
+
+Una biblioteca de YA! Font es un solo archivo `.yfl` («YA! Font Library», en `~/YA! Font`) con sus
+fuentes dentro, ordenadas por la primera letra de cada familia. macOS, Windows, Linux, iPadOS y
+Android lo muestran como un archivo de YA! Font, con su icono, que se abre con doble clic; se
+copia o se envía como cualquier archivo. YA! Font lee las fuentes directamente del archivo y, al
+activar una, la escribe aparte mientras está activa. Las bibliotecas de antes (carpetas `.fcl`)
+se convierten solas en `.yfl` al abrir YA! Font y la carpeta anterior queda en la Papelera.
 
 ## Ventana, menús y atajos
 
@@ -126,7 +153,7 @@ la reconoce por su nombre anterior.
 | Carpeta o archivo | Qué hay |
 | --- | --- |
 | `src` | el código de YA! Font (el mismo para todos los sistemas) |
-| `assets/icons` | los iconos de la app y de las bibliotecas `.fcl` (dibujos en `source`; `cargo run -- --make-icons assets/icons` los vuelve a generar, `--make-android-icons android/res` los de Android) y, en `ui`, los de la interfaz (los de línea de la barra superior son de Lucide, licencia ISC en `ui/LICENSE-lucide.txt`) |
+| `assets/icons` | los iconos de la app y de las bibliotecas `.yfl`, claros y oscuros, en los tamaños de las vistas de archivos de cada sistema (dibujos en `source`; `cargo run -- --make-icons assets/icons` los vuelve a generar, `--make-android-icons android/res` los de Android; `YAFont.icon` es el icono por capas de macOS 26) y, en `ui`, los de la interfaz (los de línea de la barra superior son de Lucide, licencia ISC en `ui/LICENSE-lucide.txt`) |
 | `packaging` | los instaladores de cada sistema y sus pruebas |
 | `android`, `ipados` | los paquetes de Android e iPadOS (compilan `src` como app móvil) |
 | `.github/workflows/build.yml` | la compilación automática en GitHub |

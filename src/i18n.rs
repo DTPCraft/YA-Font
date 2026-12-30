@@ -419,6 +419,8 @@ pub enum K {
     VersionN,
     CloseBtn,
     PanelsTip,
+    // The library files (.yfl) (i18n_extra13).
+    LibrariesConverted,
 }
 
 pub const N: usize = 65;
@@ -465,8 +467,10 @@ pub fn tr(lang: usize, k: K) -> &'static str {
             crate::i18n_extra10::EXTRA10[lang][j - crate::i18n_extra6::N7 - crate::i18n_extra7::N8 - crate::i18n_extra8::N9 - crate::i18n_extra9::N10]
         } else if j < crate::i18n_extra6::N7 + crate::i18n_extra7::N8 + crate::i18n_extra8::N9 + crate::i18n_extra9::N10 + crate::i18n_extra10::N11 + crate::i18n_extra11::N12 {
             crate::i18n_extra11::EXTRA11[lang][j - crate::i18n_extra6::N7 - crate::i18n_extra7::N8 - crate::i18n_extra8::N9 - crate::i18n_extra9::N10 - crate::i18n_extra10::N11]
-        } else {
+        } else if j < crate::i18n_extra6::N7 + crate::i18n_extra7::N8 + crate::i18n_extra8::N9 + crate::i18n_extra9::N10 + crate::i18n_extra10::N11 + crate::i18n_extra11::N12 + crate::i18n_extra12::N13 {
             crate::i18n_extra12::EXTRA12[lang][j - crate::i18n_extra6::N7 - crate::i18n_extra7::N8 - crate::i18n_extra8::N9 - crate::i18n_extra9::N10 - crate::i18n_extra10::N11 - crate::i18n_extra11::N12]
+        } else {
+            crate::i18n_extra13::EXTRA13[lang][j - crate::i18n_extra6::N7 - crate::i18n_extra7::N8 - crate::i18n_extra8::N9 - crate::i18n_extra9::N10 - crate::i18n_extra10::N11 - crate::i18n_extra11::N12 - crate::i18n_extra12::N13]
         }
     }
 }

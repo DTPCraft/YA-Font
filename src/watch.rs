@@ -216,4 +216,37 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         assert!(seen, "no change seen");
     }
+
+    /// A library file (.yfl) changed by someone else (another YA! Font sharing it, a cloud folder)
+    /// is noticed too.
+    #[test]
+    fn notices_a_changed_library_file() {
+        let dir = std::env::temp_dir().join(format!("yafont-watch-file-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let lib = dir.join("Shared.yfl");
+        std::fs::write(&lib, b"first").unwrap();
+        // Something else in the same folder alone doesn't count.
+        let w = Watcher::new(std::slice::from_ref(&lib)).expect("watcher");
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        if cfg!(target_os = "macos") {
+            std::process::Command::new("cp").arg("/etc/hosts").arg(dir.join("other.txt")).status().unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(1200));
+            assert!(!w.take_changed(), "a change beside the library file isn't one of the library's");
+            std::process::Command::new("cp").arg("/etc/hosts").arg(&lib).status().unwrap();
+        } else {
+            std::thread::sleep(std::time::Duration::from_millis(1100));
+            std::fs::write(&lib, b"second, longer").unwrap();
+        }
+        let mut seen = false;
+        for _ in 0..40 {
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            if w.take_changed() {
+                seen = true;
+                break;
+            }
+        }
+        drop(w);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(seen, "no change seen");
+    }
 }

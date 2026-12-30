@@ -141,6 +141,9 @@ pub fn open_external(target: &str) {
 /// (`/select,`), Linux the file manager's ShowItems (the freedesktop FileManager1 service), else
 /// its folder.
 pub fn reveal(path: &std::path::Path) {
+    // A font inside a library file: the library file is shown.
+    let inside = crate::yfl::split(path).map(|(library, _)| library);
+    let path = inside.as_deref().unwrap_or(path);
     if cfg!(target_os = "macos") {
         let _ = command("open").arg("-R").arg(path).spawn();
     } else if cfg!(target_os = "windows") {
@@ -162,17 +165,24 @@ pub fn reveal(path: &std::path::Path) {
 }
 
 /// Moves files or folders to the system's Trash / Recycle Bin (they can be brought back from there).
-/// Returns how many went.
+/// Fonts inside a library file (.yfl) leave it, and go to the Trash in a folder named after the
+/// library. Returns how many went.
 pub fn move_to_trash(items: &[PathBuf]) -> Result<usize, String> {
-    let existing: Vec<&PathBuf> = items.iter().filter(|p| p.exists()).collect();
+    let (inside, files): (Vec<PathBuf>, Vec<PathBuf>) = items.iter().cloned().partition(|p| crate::yfl::split(p).is_some());
+    let from_libraries = if inside.is_empty() { 0 } else { crate::yfl::trash_members(&inside)? };
+    let existing: Vec<&PathBuf> = files.iter().filter(|p| p.exists()).collect();
     #[cfg(all(not(target_os = "android"), not(target_os = "ios")))]
     {
-        trash::delete_all(&existing).map_err(|e| e.to_string())?;
-        Ok(existing.len())
+        if !existing.is_empty() {
+            trash::delete_all(&existing).map_err(|e| e.to_string())?;
+        }
+        Ok(existing.len() + from_libraries)
     }
     #[cfg(any(target_os = "android", target_os = "ios"))]
     {
-        let _ = existing;
+        if existing.is_empty() {
+            return Ok(from_libraries);
+        }
         Err("no Trash on mobile".into())
     }
 }

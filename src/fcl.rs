@@ -1,8 +1,11 @@
 //! YA! Font's own library format and its folder.
 //!
-//! - A YA! Font library is `~/YA! Font/<name>.fcl`: a container folder (like a macOS package)
-//!   holding `library.json` (format, version, name, creation time) and the fonts, sorted into one
-//!   folder per first letter of the family name: `A/`, `B/`, … `0-9/`, `#/`.
+//! - A YA! Font library is `~/YA! Font/<name>.yfl` (since 2026-12-29): one file (see `yfl`) holding
+//!   `library.json` (format, version, name, creation time) and the fonts, sorted into one folder
+//!   per first letter of the family name: `A/`, `B/`, … `0-9/`, `#/`. Every system shows it as a
+//!   YA! Font document.
+//! - Libraries made before are `<name>.fcl`, a folder (a package on macOS) with the same contents;
+//!   they keep working, and YA! Font turns them into `.yfl` files (`App::convert_old_libraries`).
 //! - `~/YA! Font` is made when the first library is created.
 //! - The folder can be shared with every user of the computer or with one user (Settings ›
 //!   General); YA! Font then also shows the libraries other users share with this one.
@@ -11,7 +14,13 @@
 use crate::libs::LibKind;
 use std::path::{Path, PathBuf};
 
+/// The earlier libraries' extension (folders).
 pub const EXT: &str = "fcl";
+
+/// Whether `p` is a YA! Font library: a library file (.yfl) or an earlier library folder (.fcl).
+pub fn is_library(p: &Path) -> bool {
+    crate::yfl::is_yfl(p) || (p.is_dir() && p.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case(EXT)))
+}
 
 /// `~/YA! Font` of the person using YA! Font (the folder under the app's earlier name when that is
 /// the one there: their libraries stay where they are).
@@ -33,33 +42,33 @@ fn safe_name(name: &str) -> String {
     if s.is_empty() { "Library".into() } else { s }
 }
 
-/// Makes `~/YA! Font/<name>.fcl` (and `~/YA! Font` if it isn't there yet).
+/// Where a new library named `name` goes: `~/YA! Font/<name>.yfl`.
+pub fn new_library_path(name: &str) -> PathBuf {
+    home_dir().join(format!("{}.{}", safe_name(name), crate::yfl::EXT))
+}
+
+/// Whether a library of that name is already in `~/YA! Font` (a .yfl, or an earlier .fcl).
+pub fn library_exists(name: &str) -> bool {
+    let p = new_library_path(name);
+    p.exists() || p.with_extension(EXT).exists()
+}
+
+/// Makes `~/YA! Font/<name>.yfl` (and `~/YA! Font` if it isn't there yet).
 pub fn create(name: &str) -> Result<PathBuf, String> {
     let dir = home_dir();
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let path = dir.join(format!("{}.{EXT}", safe_name(name)));
-    if path.exists() {
+    let path = new_library_path(name);
+    if library_exists(name) {
         return Err(format!("{} already exists", path.display()));
     }
-    std::fs::create_dir_all(&path).map_err(|e| e.to_string())?;
-    let created = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    let manifest = serde_json::json!({
-        "format": "yafont-library",
-        "version": 1,
-        "name": name.trim(),
-        "created": created,
-        "layout": "first-letter-folders",
-    });
-    std::fs::write(path.join("library.json"), serde_json::to_string_pretty(&manifest).unwrap_or_default()).map_err(|e| e.to_string())?;
-    mark_as_library(&path);
+    crate::yfl::create(&path, name).map_err(|e| e.to_string())?;
     Ok(path)
 }
 
 /// The family name a font file declares (typographic family first), or its file name.
 pub fn family_name(path: &Path) -> String {
     let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
-    let Ok(f) = std::fs::File::open(path) else { return stem };
-    let Ok(map) = (unsafe { memmap2::Mmap::map(&f) }) else { return stem };
+    let Ok(map) = crate::yfl::map(path) else { return stem };
     let Ok(face) = ttf_parser::Face::parse(&map, 0) else { return stem };
     for id in [ttf_parser::name_id::TYPOGRAPHIC_FAMILY, ttf_parser::name_id::FAMILY] {
         let mut any = None;
@@ -92,11 +101,12 @@ pub fn letter_for(name: &str) -> String {
     }
 }
 
-/// Every font in the chosen files and folders (folders are searched all the way down).
+/// Every font in the chosen files and folders (folders are searched all the way down; a library
+/// file gives the fonts inside it).
 pub fn expand(picked: &[PathBuf]) -> Vec<PathBuf> {
     let mut out = Vec::new();
     for p in picked {
-        if p.is_dir() {
+        if p.is_dir() || crate::yfl::is_yfl(p) {
             let mut found = Vec::new();
             crate::fonts::walk(p, &mut found);
             out.extend(found.into_iter().filter(|f| is_font(f)));
@@ -123,7 +133,7 @@ pub fn export_fonts(dest: &Path, name: &str, files: &[PathBuf]) -> Result<(usize
         if to.exists() {
             continue;
         }
-        if std::fs::copy(f, &to).is_ok() {
+        if crate::yfl::copy_out(f, &to).is_ok() {
             n += 1;
         }
     }
@@ -133,6 +143,9 @@ pub fn export_fonts(dest: &Path, name: &str, files: &[PathBuf]) -> Result<(usize
 /// Copies fonts into a library: a YA! Font library puts each one in its letter folder, a plain
 /// folder gets them at its top level. Files already there are left alone. Returns how many were copied.
 pub fn add_fonts(lib: &Path, kind: LibKind, picked: &[PathBuf]) -> usize {
+    if crate::yfl::is_yfl(lib) {
+        return add_fonts_to_file(lib, picked);
+    }
     let mut copied = 0;
     // A font the library already has (same PostScript name, even under another file name) is
     // skipped.
@@ -168,10 +181,33 @@ pub fn add_fonts(lib: &Path, kind: LibKind, picked: &[PathBuf]) -> usize {
     copied
 }
 
+/// Adds fonts to a library file (.yfl): each into its letter folder there, those it already has
+/// (same PostScript name, or the same place) left out. Returns how many went in.
+fn add_fonts_to_file(lib: &Path, picked: &[PathBuf]) -> usize {
+    let mut inside = Vec::new();
+    crate::fonts::walk(lib, &mut inside);
+    let mut have: std::collections::HashSet<String> = inside.iter().filter_map(|p| postscript_name(p)).collect();
+    let mut items = Vec::new();
+    for f in expand(picked) {
+        let Some(file) = f.file_name().map(|n| n.to_string_lossy().to_string()) else { continue };
+        if f.starts_with(lib) {
+            continue;
+        }
+        let ps = postscript_name(&f);
+        if ps.as_ref().is_some_and(|n| have.contains(n)) {
+            continue;
+        }
+        if let Some(n) = ps {
+            have.insert(n);
+        }
+        items.push((format!("{}/{file}", letter_for(&family_name(&f))), f));
+    }
+    crate::yfl::append(lib, &items).unwrap_or(0)
+}
+
 /// A font file's PostScript name (name ID 6 of its first face).
 pub fn postscript_name(path: &Path) -> Option<String> {
-    let f = std::fs::File::open(path).ok()?;
-    let map = unsafe { memmap2::Mmap::map(&f) }.ok()?;
+    let map = crate::yfl::map(path).ok()?;
     let face = ttf_parser::Face::parse(&map, 0).ok()?;
     face.names().into_iter().filter(|n| n.name_id == ttf_parser::name_id::POST_SCRIPT_NAME).find_map(|n| n.to_string())
 }
@@ -262,7 +298,8 @@ pub fn pick_folder_or_library_async(start: Option<PathBuf>, cb: impl FnOnce(Opti
                         let c: *const std::os::raw::c_char = msg_send![path, UTF8String];
                         if !c.is_null() {
                             let p = PathBuf::from(std::ffi::CStr::from_ptr(c).to_string_lossy().to_string());
-                            if p.is_dir() {
+                            // A folder, or a library file (.yfl).
+                            if p.is_dir() || crate::yfl::is_yfl(&p) {
                                 path_opt = Some(p);
                             }
                         }
@@ -457,7 +494,8 @@ pub fn share(dir: &Path, with: &ShareWith, before: Option<&ShareWith>, home: Opt
     }
 }
 
-/// YA! Font libraries other users share with this one (`/Users/<name>/YA! Font/*.fcl` that can be read).
+/// YA! Font libraries other users share with this one (`/Users/<name>/YA! Font/*.yfl` or `*.fcl`
+/// that can be read).
 pub fn shared_with_me() -> Vec<(String, PathBuf)> {
     let me = crate::paths::home();
     let base = if cfg!(target_os = "macos") { "/Users" } else { "/home" };
@@ -472,7 +510,7 @@ pub fn shared_with_me() -> Vec<(String, PathBuf)> {
         let Ok(libs) = std::fs::read_dir(crate::brand::folder_in(&home)) else { continue };
         for l in libs.flatten() {
             let p = l.path();
-            if p.extension().is_some_and(|x| x == EXT) && p.is_dir() {
+            if is_library(&p) {
                 out.push((format!("{} ({user})", crate::libscan::library_name(&p)), p));
             }
         }
@@ -571,6 +609,33 @@ mod tests {
             assert_eq!(sets[0].files, vec!["Arial.ttf".to_string()]);
         }
         let _ = std::fs::remove_dir_all(&lib);
+    }
+
+    /// The same in a library file (.yfl): the font goes into its letter folder inside the file,
+    /// once, and the library lists its family.
+    #[test]
+    fn fonts_go_into_a_library_file() {
+        let dir = std::env::temp_dir().join(format!("yafont-test-yfl-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let lib = dir.join("Prueba.yfl");
+        let _ = std::fs::remove_file(&lib);
+        crate::yfl::create(&lib, "Prueba").unwrap();
+        assert!(is_library(&lib));
+        let src = PathBuf::from("/System/Library/Fonts/Supplemental/Arial.ttf");
+        if src.exists() {
+            assert_eq!(add_fonts(&lib, LibKind::Fcl, &[src.clone()]), 1);
+            assert!(crate::yfl::exists(&lib.join("A").join("Arial.ttf")));
+            assert_eq!(add_fonts(&lib, LibKind::Fcl, &[src]), 0);
+            let pv = crate::libscan::preview(&lib);
+            assert_eq!(pv.subs.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), vec!["A"]);
+            let sets = crate::libs::sets_for(&lib, LibKind::Fcl);
+            assert_eq!(sets.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), vec!["Arial"]);
+            // Read in place by the font reading, as part of the person's libraries (the family
+            // itself counts as the system's, which has the same font).
+            let read = crate::fonts::scan(std::slice::from_ref(&lib));
+            assert!(read.files.iter().any(|f| f.path == lib.join("A").join("Arial.ttf") && f.source == crate::fonts::Source::Library && ttf_parser::Face::parse(&f.data, 0).is_ok()));
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[cfg(target_os = "macos")]

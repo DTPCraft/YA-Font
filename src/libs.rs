@@ -60,7 +60,7 @@ pub struct NewLib {
     pub path: String,
     pub use_folder_name: bool,
     pub custom: String,
-    /// Making a YA! Font library (.fcl) rather than adding a folder.
+    /// Making a YA! Font library (a .yfl file) rather than adding a folder.
     pub fcl: bool,
     pub(crate) preview: Option<libscan::Preview>,
     pub(crate) previewed_for: String,
@@ -90,6 +90,10 @@ pub enum ActState {
 pub(crate) fn data_dir() -> PathBuf {
     crate::paths::data_dir()
 }
+
+/// What writing the earlier libraries as library files gives back: each .fcl folder and the .yfl
+/// file made from it, or why it wasn't.
+pub(crate) type Conversion = std::sync::Arc<std::sync::Mutex<Option<Vec<(PathBuf, Result<PathBuf, String>)>>>>;
 
 fn write(name: &str, text: String) {
     let dir = data_dir();
@@ -314,6 +318,134 @@ pub(crate) fn paint_folder(p: &egui::Painter, c: Pos2, col: Color32) {
 impl App {
     pub(crate) fn library_paths(&self) -> Vec<PathBuf> {
         self.libraries.iter().map(|l| l.path.clone()).collect()
+    }
+
+    /// A YA! Font library opened from the system (a double-click or Open With in the file manager,
+    /// a drop onto the window, an argument): listed under Libraries if it isn't yet, and shown.
+    /// Returns whether it was added.
+    pub(crate) fn open_library_file(&mut self, p: &std::path::Path) -> bool {
+        let p = std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+        if !crate::fcl::is_library(&p) {
+            return false;
+        }
+        if let Some(i) = self.libraries.iter().position(|l| l.path == p) {
+            self.view = crate::View::Lib(i);
+            return false;
+        }
+        let name = libscan::library_name(&p);
+        self.libraries.push(library_from(name, p, LibKind::Fcl, true, &libscan::Preview::default()));
+        self.view = crate::View::Lib(self.libraries.len() - 1);
+        true
+    }
+
+    /// The libraries macOS opened with YA! Font since the last frame (see `opendoc`).
+    pub(crate) fn take_opened_libraries(&mut self) {
+        let mut added = false;
+        for p in crate::opendoc::take() {
+            added |= self.open_library_file(&p);
+        }
+        if added {
+            self.save_libraries();
+            self.rescan();
+        }
+    }
+
+    /// Earlier YA! Font libraries (.fcl folders) become library files (.yfl, asked for on
+    /// 2026-12-28, so Linux and Windows show them as YA! Font files too): each one the person keeps
+    /// (not those other people share with them) is written as `<name>.yfl` beside it, in the
+    /// background. Once a file is complete (`finish_conversion`) the library points to it, its
+    /// fonts that were on are switched on again from it, and the old folder goes to the Trash, from
+    /// where it can be brought back. A library that can't be written stays as it was.
+    pub(crate) fn convert_old_libraries(&mut self) {
+        if self.converting.is_some() {
+            return;
+        }
+        let olds: Vec<PathBuf> = self
+            .libraries
+            .iter()
+            .filter(|l| l.saved && l.kind == LibKind::Fcl && l.path.is_dir() && l.path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case(crate::fcl::EXT)))
+            .map(|l| l.path.clone())
+            .collect();
+        if olds.is_empty() {
+            return;
+        }
+        let slot: Conversion = Default::default();
+        let out = slot.clone();
+        std::thread::spawn(move || {
+            let mut done = Vec::new();
+            for old in olds {
+                let new = old.with_extension(crate::yfl::EXT);
+                let result = if new.exists() {
+                    // Written before but not switched to (YA! Font stopped right after): used when
+                    // it holds every font of the folder.
+                    let mut fonts = Vec::new();
+                    fonts::walk(&old, &mut fonts);
+                    if crate::yfl::is_yfl(&new) && crate::yfl::list(&new).len() == fonts.len() {
+                        Ok(new)
+                    } else {
+                        Err(format!("{} already exists", new.display()))
+                    }
+                } else {
+                    crate::yfl::from_folder(&old, &new).map(|_| new).map_err(|e| e.to_string())
+                };
+                done.push((old, result));
+            }
+            *out.lock().unwrap() = Some(done);
+        });
+        self.converting = Some(slot);
+    }
+
+    /// Each frame, once the library files are written: the libraries point to them (see
+    /// `convert_old_libraries`).
+    pub(crate) fn finish_conversion(&mut self) {
+        let Some(slot) = &self.converting else { return };
+        let Some(done) = slot.lock().unwrap().take() else { return };
+        self.converting = None;
+        let mut switched: Vec<(PathBuf, PathBuf)> = Vec::new();
+        // Fonts on to switch on again from the new files: those kept on, and those on for apps'
+        // documents.
+        let (mut kept, mut for_apps): (Vec<PathBuf>, Vec<PathBuf>) = (Vec::new(), Vec::new());
+        for (old, result) in done {
+            let Ok(new) = result else { continue };
+            let Some(i) = self.libraries.iter().position(|l| l.path == old) else { continue };
+            // Switched off first: their files are about to move.
+            for p in self.active.iter().filter(|p| p.starts_with(&old)).cloned().collect::<Vec<_>>() {
+                activate::set(&p, false);
+                self.active.remove(&p);
+                kept.extend(p.strip_prefix(&old).ok().map(|rel| new.join(rel)));
+            }
+            for p in self.temp_active.iter().filter(|p| p.starts_with(&old)).cloned().collect::<Vec<_>>() {
+                activate::set(&p, false);
+                self.temp_active.remove(&p);
+            }
+            for_apps.extend(self.auto_follow_library(&old, &new));
+            self.libraries[i].path = new.clone();
+            switched.push((old, new));
+        }
+        if switched.is_empty() {
+            return;
+        }
+        let names: Vec<String> = switched.iter().filter_map(|(_, new)| self.libraries.iter().find(|l| &l.path == new).map(|l| format!("“{}”", l.name))).collect();
+        for l in self.libraries.iter_mut() {
+            if switched.iter().any(|(_, new)| *new == l.path) {
+                l.sets = sets_for(&l.path, l.kind);
+            }
+        }
+        self.save_libraries();
+        // The old folders go to the Trash (from where they can be brought back).
+        let olds: Vec<PathBuf> = switched.iter().map(|(old, _)| old.clone()).collect();
+        let _ = crate::paths::move_to_trash(&olds);
+        self.rescan();
+        for p in kept {
+            if activate::set(&p, true) {
+                self.active.insert(p);
+            }
+        }
+        for p in for_apps {
+            activate::set(&p, true);
+        }
+        self.save_active();
+        self.notice = Some(i18n::tr(self.settings.lang, K::LibrariesConverted).replace("{names}", &names.join(", ")));
     }
 
     pub(crate) fn save_libraries(&self) {

@@ -197,12 +197,17 @@ pub fn clear_leftovers(paths: &[std::path::PathBuf]) {
 /// there: apps that read the font folders themselves (YA! Design) see the font through it.
 #[cfg(target_os = "macos")]
 pub fn placed(path: &Path) -> Option<std::path::PathBuf> {
-    slot(&mac::folder(), path).filter(|p| p.exists())
+    let own = crate::yfl::materialized(path);
+    slot(&mac::folder(), own.as_deref().unwrap_or(path)).filter(|p| p.exists())
 }
 
 /// At start, before the fonts kept on are turned on again: what an earlier session or a crash left
-/// in YA! Font's user font folder (macOS/Android) goes, except the files of `keep`.
+/// in YA! Font's user font folder (macOS/Android) goes, except the files of `keep`. Fonts from
+/// library files count by the file each is written out to.
 pub fn sweep(keep: &[std::path::PathBuf]) {
+    crate::yfl::sweep_materialized(keep);
+    let keep: Vec<std::path::PathBuf> = keep.iter().map(|p| crate::yfl::materialized(p).unwrap_or_else(|| p.clone())).collect();
+    let keep = &keep[..];
     #[cfg(any(target_os = "macos", target_os = "ios"))]
     mac::sweep(keep);
     #[cfg(target_os = "android")]
@@ -341,8 +346,22 @@ mod android {
     }
 }
 
-/// Load (`on`) or unload a font file for other apps. Returns whether it worked.
+/// Load (`on`) or unload a font file for other apps. Returns whether it worked. A font inside a
+/// library file (.yfl) is written out to a file of its own first (the systems only take files),
+/// and that file goes again when the font is switched off.
 pub fn set(path: &Path, on: bool) -> bool {
+    if let Some(own) = crate::yfl::materialized(path) {
+        if on {
+            return crate::yfl::materialize(path).is_some_and(|own| set_file(&own, true));
+        }
+        let ok = !own.exists() || set_file(&own, false);
+        crate::yfl::forget_materialized(&own);
+        return ok;
+    }
+    set_file(path, on)
+}
+
+fn set_file(path: &Path, on: bool) -> bool {
     #[cfg(any(target_os = "macos", target_os = "ios"))]
     {
         mac::set(path, on)
@@ -487,6 +506,29 @@ mod tests {
         assert!(placed.exists(), "placed in the user font folder");
         assert!(super::set(&font, false), "turned off");
         assert!(!placed.exists(), "taken out again");
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    /// A font inside a library file (.yfl) is written out, turned on from there and placed in the
+    /// user font folder; turned off, both go.
+    #[test]
+    fn a_font_inside_a_library_file_goes_on_and_off() {
+        let gf = crate::gfonts::dir().join("Open Sans");
+        let Some(src) = std::fs::read_dir(&gf).ok().and_then(|rd| rd.flatten().map(|e| e.path()).find(|p| p.extension().is_some_and(|x| x == "ttf"))) else { return };
+        let tmp = std::env::temp_dir().join(format!("yafont-act-yfl-{}", std::process::id()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let lib = tmp.join("Probe.yfl");
+        let _ = std::fs::remove_file(&lib);
+        crate::yfl::create(&lib, "Probe").unwrap();
+        crate::yfl::append(&lib, &[("Y/YAFontTest-InsideProbe.ttf".to_string(), src)]).unwrap();
+        let font = lib.join("Y").join("YAFontTest-InsideProbe.ttf");
+        assert!(super::set(&font, true), "turned on");
+        let own = crate::yfl::materialized(&font).unwrap();
+        assert!(own.exists(), "written out");
+        let placed = super::mac::folder().join("YAFontTest-InsideProbe.ttf");
+        assert!(placed.exists(), "placed in the user font folder");
+        assert!(super::set(&font, false), "turned off");
+        assert!(!placed.exists() && !own.exists(), "taken out again");
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }
